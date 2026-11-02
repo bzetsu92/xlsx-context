@@ -1,5 +1,3 @@
-import type { ShapeLook } from "../../model/index.js";
-
 import type { FormulaResolutionStatus } from "../../model/index.js";
 
 /** Counts tokens in text for one specific model or estimator. */
@@ -110,7 +108,7 @@ export type IrImage = {
 
 /** One drawing shape with its text. */
 export type IrShape = {
-    /** Shape id within the sheet, for example sh001. Matches the Markdown "Shape: 001" heading. */
+    /** Shape id within the sheet, for example sh001. */
     id: string;
     anchor: string;
     /** Shape kind, for example rect or flowChartProcess. */
@@ -120,8 +118,6 @@ export type IrShape = {
     text: string;
     /** Text with Markdown marks, for example ~~struck~~. Missing when it equals `text`. */
     markedText?: string;
-    /** Fill, line color, and dash. Missing when the drawing gives no style data. */
-    look?: ShapeLook;
     /**
      * Set for connectors only. Shape ids of the joined shapes. A null end is not attached to a shape.
      * With arrow "end", the arrowhead is at `to`. "none" is a plain line. "both" has two arrowheads.
@@ -235,7 +231,10 @@ export type IrSheet = {
     charts: IrChart[];
     /** Images in drawing order. */
     images: IrImage[];
-    /** Shapes in drawing order. Empty when parsed with includeShapeDetails: false. */
+    /**
+     * Shapes in drawing order. Empty when parsed with includeShapeDetails: false.
+     * Decoration shapes without text, connectors, or pointers stay out.
+     */
     shapes: IrShape[];
     /** Visibility in Excel. */
     state: "visible" | "hidden" | "veryHidden";
@@ -261,6 +260,11 @@ export type AiIrOptions = {
     removeEmptyRows?: boolean;
     /** Drops columns without values, like Markdown. Defaults to true. */
     removeEmptyColumns?: boolean;
+    /**
+     * Values of cells that a merge covers. `empty` leaves them blank. `repeat` copies the master value,
+     * so every row and chunk reads alone. Defaults to repeat. Merge marker tokens never reach AI output.
+     */
+    mergeMode?: "empty" | "repeat";
 };
 
 /**

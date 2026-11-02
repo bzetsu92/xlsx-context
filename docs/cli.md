@@ -39,7 +39,7 @@ The ZIP archive holds `output/<workbook>.md` and the extracted assets in `output
 | `--table-detection-mode <mode>` | `balanced`, `border`, `planner-aware`                                | `balanced` |
 | `--encoding <value>`            | `utf-8`, `shift_jis`, `utf-16le`, `utf-16be`, `utf-32le`, `utf-32be` | `utf-8`    |
 | `--bom <value>`                 | `off`, `on`. `shift_jis` does not allow `on`.                        | `off`      |
-| `--shape-details <mode>`        | `include`, `exclude`. `include` adds the raw drawing entries.        | `exclude`  |
+| `--shape-details <mode>`        | `include`, `exclude`. Markdown has no shapes. Front matter only.     | `exclude`  |
 | `--front-matter <mode>`         | `include`, `exclude`                                                 | `include`  |
 | `--hidden <mode>`               | `include`, `exclude`. `exclude` drops hidden sheets, rows, columns.  | `include`  |
 | `--include-shape-details`       | Same as `--shape-details include`.                                   | off        |

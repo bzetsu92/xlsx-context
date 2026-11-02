@@ -59,6 +59,7 @@ Options:
   --output-mode <mode>          display | raw | both (default: display)
   --formatting-mode <mode>      plain | gfm (default: gfm)
   --table-detection-mode <mode> balanced | border | planner-aware (default: balanced)
+  --merge-mode <mode>           marker | repeat | empty text for merged cells (default: repeat)
   --shape-details <mode>        include | exclude (default: exclude)
   --front-matter <mode>         include | exclude (default: include)
   --hidden <mode>               include | exclude hidden sheets, rows, and columns (default: include)
@@ -140,6 +141,12 @@ function createValueOptions(choices) {
                 options.tableDetectionMode = value;
             },
         },
+        "--merge-mode": {
+            validate: (value) => normalizeEnumOption(value, choices.mergeModes, "merge mode"),
+            apply(options, value) {
+                options.mergeMode = value;
+            },
+        },
         "--shape-details": {
             validate: (value) => normalizeEnumOption(value, SHAPE_DETAILS_MODES, "shape details mode"),
             apply(options, value) {
@@ -186,6 +193,7 @@ export function parseArgs(argv, choices = getMarkdownOptionChoices()) {
         outputMode: "display",
         formattingMode: "gfm",
         tableDetectionMode: "balanced",
+        mergeMode: "repeat",
         encoding: "utf-8",
         bom: "off",
         summary: false,
@@ -299,6 +307,7 @@ export async function runXlsxContextCli({ argv, readPackageVersion }) {
                 outputMode: options.outputMode,
                 formattingMode: options.formattingMode,
                 tableDetectionMode: options.tableDetectionMode,
+                mergeMode: options.mergeMode,
             });
         } catch (error) {
             throw new Error(formatWorkbookError(inputPath, "convert failed", error));

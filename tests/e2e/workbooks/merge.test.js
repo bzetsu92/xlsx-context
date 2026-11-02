@@ -73,14 +73,13 @@ describe("merge workbooks", () => {
         expect(markdownFile.markdown).toContain("### Table: 001 (A1-E4)");
         expect(markdownFile.markdown).toContain("### Table: 002 (A7-D11)");
         expect(markdownFile.markdown).toContain("### Table: 003 (A14-E18)");
-        expect(markdownFile.markdown).toContain("| 1 | 横結合 | [←M←] | 横結合 | [←M←] |");
-        expect(markdownFile.markdown).toContain("| 2 | [↑M↑] | [↑M↑] | [↑M↑] |");
-        expect(markdownFile.markdown).toContain("| 1 | 2x2結合 | [←M←] | 2x2結合 | [←M←] |");
+        expect(markdownFile.markdown).toContain("| 1 | 横結合 | 横結合 | 横結合 | 横結合 |");
+        expect(markdownFile.markdown).toContain("| 2 | 縦結合 | 縦結合 | 縦結合 |");
+        expect(markdownFile.markdown).toContain("| 1 | 2x2結合 | 2x2結合 | 2x2結合 | 2x2結合 |");
         expect(markdownFile.markdown).toContain("※横結合のサンプルです");
         expect(markdownFile.markdown).toContain("※縦結合のサンプルです");
         expect(markdownFile.markdown).toContain("※2x2結合のサンプルです");
-        expect(markdownFile.markdown).toContain("[←M←]");
-        expect(markdownFile.markdown).toContain("[↑M↑]");
+        expect(markdownFile.markdown).not.toMatch(/\[←M←\]|\[↑M↑\]/);
     });
 
     it("parses the merge-multiline fixture workbook with concrete multiline-merge expectations", async () => {
@@ -124,9 +123,37 @@ describe("merge workbooks", () => {
         expect(markdownFile.markdown).toContain("## Sheet: merge-multiline");
         expect(markdownFile.markdown).toContain("# Book: merge-multiline-sample01.xlsx");
         expect(markdownFile.markdown).toContain("### Table: 001 (A1-C4)");
-        expect(markdownFile.markdown).toContain("| 1 | 1行目 2行目 | [←M←] |");
-        expect(markdownFile.markdown).toContain("| 2 | [↑M↑] | [↑M↑] |");
+        expect(markdownFile.markdown).toContain("| 1 | 1行目 2行目 | 1行目 2行目 |");
+        expect(markdownFile.markdown).toContain("| 2 | 1行目 2行目 | 1行目 2行目 |");
         expect(markdownFile.markdown).toContain("※結合セル内の改行確認用");
+    });
+
+    it("repeats the master value by default and prints markers or nothing on request", async () => {
+        const fixtureName = "merge-pattern-sample01.xlsx";
+        const fixtureBytes = readFileSync(path.resolve(fixtureDir, "merge", fixtureName));
+        const arrayBuffer = fixtureBytes.buffer.slice(
+            fixtureBytes.byteOffset,
+            fixtureBytes.byteOffset + fixtureBytes.byteLength
+        );
+        const workbook = await core.parseWorkbook(arrayBuffer, fixtureName);
+
+        const repeat = core.convertWorkbookToMarkdownFiles(workbook, {})[0].markdown;
+        expect(repeat).not.toMatch(/\[←M←\]|\[↑M↑\]/);
+        expect(repeat).toContain("| 1 | 横結合 | 横結合 | 横結合 | 横結合 |");
+        expect(repeat).toContain("| 2 | 縦結合 | 縦結合 | 縦結合 |");
+        expect(repeat).toContain("| 2 | 2x2結合 | 2x2結合 | 2x2結合 | 2x2結合 |");
+
+        const empty = core.convertWorkbookToMarkdownFiles(workbook, { mergeMode: "empty" })[0].markdown;
+        expect(empty).not.toMatch(/\[←M←\]|\[↑M↑\]/);
+        expect(empty).toContain("| 1 | 横結合 |  | 横結合 |  |");
+
+        // Every mode keeps the same table shape as the marker mode.
+        const marker = core.convertWorkbookToMarkdownFiles(workbook, { mergeMode: "marker" })[0].markdown;
+        expect(marker).toContain("| 1 | 横結合 | [←M←] | 横結合 | [←M←] |");
+        expect(marker).toContain("| 2 | [↑M↑] | [↑M↑] | [↑M↑] |");
+        const shape = (markdown) => markdown.split("\n").map((line) => line.split("|").length);
+        expect(shape(repeat)).toEqual(shape(marker));
+        expect(shape(empty)).toEqual(shape(marker));
     });
 
     it("expands merged cells with structural tokens", () => {

@@ -39,11 +39,7 @@ import { normalizeStructuredTableKey, parseWorksheetTables } from "./structure/t
 import { applyResolvedFormulaValue, formatCellDisplayValue } from "./structure/formatting/cell-format.js";
 import { parseDrawingImages } from "./extraction/assets/sheet-images.js";
 import { parseDrawingCharts } from "./extraction/assets/sheet-charts.js";
-import {
-    extractShapeBlocks,
-    parseDrawingShapes,
-    renderHierarchicalRawEntries,
-} from "./extraction/assets/sheet-shapes.js";
+import { parseDrawingShapes } from "./extraction/assets/sheet-shapes.js";
 import { renderShapeSvg } from "./extraction/assets/office-drawing.js";
 import { normalizeMarkdownText } from "./outputs/markdown/markdown-normalize.js";
 import { renderNarrativeBlock } from "./outputs/markdown/narrative-structure.js";
@@ -118,16 +114,10 @@ const { buildCellMap, convertSheetToMarkdown, convertWorkbookToMarkdownFiles, ex
         matrixFromCandidate,
         renderMarkdownTable,
         createOutputFileName,
-        extractShapeBlocks,
-        renderHierarchicalRawEntries,
         parseCellAddress,
         formatRange,
         colToLetters,
         normalizeMarkdownText,
-        defaultCellWidthEmu: DEFAULT_CELL_WIDTH_EMU,
-        defaultCellHeightEmu: DEFAULT_CELL_HEIGHT_EMU,
-        shapeBlockGapXEmu: SHAPE_BLOCK_GAP_X_EMU,
-        shapeBlockGapYEmu: SHAPE_BLOCK_GAP_Y_EMU,
     });
 const { tryResolveFormulaExpressionDetailed, resolveScalarFormulaValue } = createFormulaEngine({
     getDefinedNameScalarValue: () => resolveDefinedNameScalarValue,

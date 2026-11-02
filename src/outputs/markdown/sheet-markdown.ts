@@ -12,9 +12,8 @@ import type {
     TableCandidate,
 } from "../../model/index.js";
 import { resolveMarkdownOptions } from "./markdown-options.js";
-import type { ChartSource, ShapeBlock } from "./asset-sections.js";
+import type { ChartSource } from "./asset-sections.js";
 import { findChartSourceTables } from "../../structure/layout/chart-sources.js";
-import { resolveShapeTargets } from "../../structure/layout/shape-targets.js";
 import { collectNarrativeCellsByRow, isCellInAnyTable } from "../../structure/layout/narrative-blocks.js";
 import { describeHiddenContent } from "../../structure/layout/sheet-visibility.js";
 import {
@@ -31,7 +30,6 @@ type SheetRenderState = {
     resolvedOptions: ReturnType<typeof resolveMarkdownOptions>;
     charts: ParsedChartAsset[];
     shapes: ParsedShapeAsset[];
-    shapeBlocks: ShapeBlock[];
     tables: TableCandidate[];
     narrativeBlocks: NarrativeBlock[];
     sectionBlocks: SectionBlock[];
@@ -58,25 +56,10 @@ export type SheetMarkdownDeps = {
     ) => string[][];
     renderMarkdownTable: (rows: string[][], treatFirstRowAsHeader: boolean) => string;
     createOutputFileName: (workbookName: string, sheetIndex: number, sheetName: string) => string;
-    extractShapeBlocks: (
-        shapes: ParsedShapeAsset[],
-        options: {
-            defaultCellWidthEmu: number;
-            defaultCellHeightEmu: number;
-            shapeBlockGapXEmu: number;
-            shapeBlockGapYEmu: number;
-            grid?: SheetGrid;
-        }
-    ) => ShapeBlock[];
-    renderHierarchicalRawEntries: (entries: { key: string; value: string }[]) => string[];
     parseCellAddress: (address: string) => { row: number; col: number };
     formatRange: (startRow: number, startCol: number, endRow: number, endCol: number) => string;
     colToLetters: (col: number) => string;
     normalizeMarkdownText?: (text: string) => string;
-    defaultCellWidthEmu: number;
-    defaultCellHeightEmu: number;
-    shapeBlockGapXEmu: number;
-    shapeBlockGapYEmu: number;
 };
 
 function createSheetMarkdown(deps: SheetMarkdownDeps) {
@@ -119,13 +102,6 @@ function createSheetMarkdown(deps: SheetMarkdownDeps) {
         const sheetCellMap = () => cellMap;
         const charts = sheet.charts || [];
         const shapes = sheet.shapes || [];
-        const shapeBlocks = deps.extractShapeBlocks(shapes, {
-            defaultCellWidthEmu: deps.defaultCellWidthEmu,
-            defaultCellHeightEmu: deps.defaultCellHeightEmu,
-            shapeBlockGapXEmu: deps.shapeBlockGapXEmu,
-            shapeBlockGapYEmu: deps.shapeBlockGapYEmu,
-            grid: sheet.grid,
-        });
         const treatFirstRowAsHeader = resolvedOptions.treatFirstRowAsHeader;
         const tableDetectionMode = resolvedOptions.tableDetectionMode;
         const tables = deps.detectTableCandidates(sheet, sheetCellMap, tableDetectionMode);
@@ -142,15 +118,7 @@ function createSheetMarkdown(deps: SheetMarkdownDeps) {
             sheetCellMap
         );
         const chartSources = createChartSources(sheet, charts, tableSections);
-        const shapeTargets = resolveShapeTargets(sheet, deps.colToLetters, {
-            widthEmu: deps.defaultCellWidthEmu,
-            heightEmu: deps.defaultCellHeightEmu,
-        });
-        const assetEntries = assets.createAssetEntries(sheet, charts, shapes, shapeBlocks, {
-            includeShapeDetails: resolvedOptions.includeShapeDetails,
-            chartSources,
-            shapeTargets,
-        });
+        const assetEntries = assets.createAssetEntries(sheet, charts, { chartSources });
         const sections: ContentSection[] = [
             ...content.createNarrativeSections(narrativeBlocks),
             ...tableSections,
@@ -163,7 +131,6 @@ function createSheetMarkdown(deps: SheetMarkdownDeps) {
             resolvedOptions,
             charts,
             shapes,
-            shapeBlocks,
             tables,
             narrativeBlocks,
             sectionBlocks,

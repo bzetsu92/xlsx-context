@@ -216,36 +216,5 @@ function readShapeLook(shapeNode: Element | null, theme: ThemeColors): ShapeLook
     };
 }
 
-/** Names a color in plain words, for example "light blue". Readers match words better than hex codes. */
-function colorName(hex: string | null): string {
-    if (!hex) return "default";
-    if (!hex.startsWith("#")) return hex;
-    const rgb = hexToRgb(hex);
-    if (!rgb) return hex;
-    const [h, s, l] = rgbToHsl(rgb);
-    if (s < 0.15 || l > 0.97 || l < 0.06) {
-        if (l > 0.93) return "white";
-        if (l > 0.7) return "light gray";
-        if (l > 0.35) return "gray";
-        if (l > 0.15) return "dark gray";
-        return "black";
-    }
-    const hues: [number, string][] = [
-        [15, "red"],
-        [45, "orange"],
-        [70, "yellow"],
-        [165, "green"],
-        [195, "cyan"],
-        [255, "blue"],
-        [290, "purple"],
-        [345, "pink"],
-        [360, "red"],
-    ];
-    const hue = (hues.find(([limit]) => h < limit) as [number, string])[1];
-    if (l > 0.75) return `light ${hue}`;
-    if (l < 0.3) return `dark ${hue}`;
-    return hue;
-}
-
-export { colorName, readShapeLook, readThemeColors };
+export { readShapeLook, readThemeColors };
 export type { ThemeColors };

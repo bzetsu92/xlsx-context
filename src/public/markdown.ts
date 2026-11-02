@@ -11,6 +11,7 @@ import {
     FORMATTING_MODE_ALIASES,
     OUTPUT_MODES,
     TABLE_DETECTION_MODE_ALIASES,
+    MERGE_MODES,
     TABLE_DETECTION_MODES,
 } from "../outputs/markdown/markdown-options.js";
 import {
@@ -71,6 +72,7 @@ export type MarkdownOptionChoices = {
     tableDetectionModes: readonly string[];
     /** Legacy names accepted for tableDetectionMode, mapped to current names. */
     tableDetectionModeAliases: Readonly<Record<string, string>>;
+    mergeModes: readonly string[];
 };
 
 /** Combines per-sheet Markdown files into one document with optional front matter. */
@@ -102,5 +104,6 @@ export function getMarkdownOptionChoices(): MarkdownOptionChoices {
         formattingModeAliases: FORMATTING_MODE_ALIASES,
         tableDetectionModes: TABLE_DETECTION_MODES,
         tableDetectionModeAliases: TABLE_DETECTION_MODE_ALIASES,
+        mergeModes: MERGE_MODES,
     };
 }

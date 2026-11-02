@@ -6,7 +6,11 @@ type TableMatrixOptions = {
     trimText?: boolean;
     removeEmptyRows?: boolean;
     removeEmptyColumns?: boolean;
+    mergeMode?: MergeMode;
 };
+
+/** How covered merge cells print: a marker token, the master value, or nothing. */
+type MergeMode = "marker" | "repeat" | "empty";
 
 /** Absolute row and column numbers of a candidate that an output keeps. */
 type TableLayout = {
@@ -40,7 +44,47 @@ function matrixFromCandidate<TCell extends CellLike, TSheet extends SheetLike<TC
     const layout = planTableLayout(candidate, options, (row, col) =>
         isMeaningfulMarkdownCell(rows[row - candidate.startRow][col - candidate.startCol])
     );
+    // Layout is planned on markers first, so every merge mode keeps the same rows and columns.
+    if (options.mergeMode !== "marker") {
+        fillMergedCells(
+            rows,
+            sheet.merges,
+            candidate,
+            options.mergeMode === "empty" ? "empty" : "repeat",
+            (row, col) => {
+                const value = formatCellForMarkdown(cellMap.get(`${row}:${col}`), options);
+                return options.trimText !== false ? value.trim() : value;
+            }
+        );
+    }
     return layout.rows.map((row) => layout.cols.map((col) => rows[row - candidate.startRow][col - candidate.startCol]));
+}
+
+/** Replaces merge tokens with the master value or with empty text. The master can sit outside the candidate. */
+function fillMergedCells(
+    matrix: string[][],
+    merges: MergeRange[],
+    candidate: TableCandidate,
+    mode: "repeat" | "empty",
+    masterValue: (row: number, col: number) => string
+): void {
+    for (const merge of merges) {
+        const value = mode === "repeat" ? masterValue(merge.startRow, merge.startCol) : "";
+        for (
+            let row = Math.max(merge.startRow, candidate.startRow);
+            row <= Math.min(merge.endRow, candidate.endRow);
+            row += 1
+        ) {
+            for (
+                let col = Math.max(merge.startCol, candidate.startCol);
+                col <= Math.min(merge.endCol, candidate.endCol);
+                col += 1
+            ) {
+                if (row === merge.startRow && col === merge.startCol) continue;
+                matrix[row - candidate.startRow][col - candidate.startCol] = value;
+            }
+        }
+    }
 }
 
 /**
@@ -100,5 +144,6 @@ function applyMergeTokens(
         }
     }
 }
+export type { MergeMode };
 export { applyMergeTokens, isMeaningfulMarkdownCell, matrixFromCandidate, planTableLayout };
 export type { TableLayout, TableMatrixOptions };

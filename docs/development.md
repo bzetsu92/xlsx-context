@@ -1,132 +1,194 @@
 # Development
 
-This page is for contributors. It tells you how to set up the repository, where code goes, and what CI checks.
+This page explains what the package does and how to use each part as a developer. For a first run, see [Getting started](./getting-started.md). For every function and option, see [API reference](./api.md).
 
-## Set up
+## What the package does
 
-Requirements: Node.js 20 or later.
+One `.xlsx` file in, three kinds of output:
+
+- **Markdown** for a human or an agent to read. Each sheet becomes one file, or one combined document.
+- **AI context** for a language model: an intermediate representation (IR), a compact text, and retrieval chunks with token counts.
+- **A ZIP archive** that holds the Markdown and the extracted images.
+
+The parser reads the package parts: cells and rich text, merges, hyperlinks, number and date formats, locale and date system, formulas with cached values, declared and detected tables, narrative blocks, comments, hidden sheets, rows, and columns, charts, images, and shapes with connectors. It needs no Excel, no network, and no other process.
+
+Import every name from `xlsx-context`:
+
+```js
+import {
+    parseWorkbook,
+    convertWorkbookToMarkdown,
+    createCombinedMarkdown,
+    createMarkdownArchive,
+    createSummaryText,
+    toAIContext,
+    buildWorkbookIR,
+    renderCompactMarkdown,
+    createContextChunks,
+    createCharEstimateCounter,
+    createEncoderCounter,
+    createTiktokenCounter,
+    createWhitespaceCounter,
+} from "xlsx-context";
+```
+
+## Read a workbook
+
+`parseWorkbook` takes the bytes of the file and returns `Promise<ParsedWorkbook>`:
+
+```js
+const bytes = await readFile("sales.xlsx");
+const workbook = await parseWorkbook(bytes, { fileName: "sales.xlsx" });
+```
+
+Options:
+
+| Option                | Default         | Meaning                                                      |
+| --------------------- | --------------- | ------------------------------------------------------------ |
+| `fileName`            | `workbook.xlsx` | The name that the outputs show.                              |
+| `includeShapeDetails` | `true`          | When `false`, the parser skips drawing shapes.               |
+| `includeHidden`       | `true`          | When `false`, the parser drops hidden sheets, rows, columns. |
+
+Display values follow the file, not the country of the caller. `workbook.locale` is the locale that the file shows, and `workbook.dateSystem` is `"1904"` when the workbook counts dates from 1904-01-01. When the file does not show a locale, built-in date formats use ISO dates.
+
+## Write Markdown
+
+One file for each sheet:
+
+```js
+const files = convertWorkbookToMarkdown(workbook, {
+    outputMode: "display", // display, raw, both
+    formattingMode: "gfm", // plain, gfm
+    tableDetectionMode: "balanced",
+});
+```
+
+Join the files into one document, or write a ZIP archive:
+
+```js
+const combined = createCombinedMarkdown(workbook, files, { encoding: "utf-8", bom: "off" });
+const zip = createMarkdownArchive(workbook, files); // Uint8Array
+```
+
+What the Markdown shows:
+
+- YAML front matter with counts and formula diagnostics, unless `frontMatter: "exclude"`.
+- One `## Sheet: <sheet>` section for each sheet, in sheet order.
+- Tables with a heading that names the range, narrative text between tables, in reading order.
+- Charts and images at their anchors. A chart names the tables that hold its series. Shapes stay out of Markdown. The AI context keeps their text.
+- Cell text is escaped: a name such as `Q_1 <b>` stays literal in headings and cells.
+
+## Detect tables and narrative
+
+The detector scores cell regions and picks table ranges. Prose around the tables becomes narrative blocks, so a caption stays next to its table. Three modes exist:
+
+| Mode            | Read it as                                                              |
+| --------------- | ----------------------------------------------------------------------- |
+| `balanced`      | The default. Works on most business files.                              |
+| `border`        | Trusts borders only. Use it when files use borders with no other hints. |
+| `planner-aware` | Trusts merges and layouts that a planner writes.                        |
+
+Each table in the IR carries `detection: { mode, score, reasons }`:
+
+```js
+const ir = buildWorkbookIR(workbook);
+for (const sheet of ir.sheets) {
+    for (const table of sheet.tables) {
+        console.log(table.id, table.range, table.detection?.score, table.detection?.reasons);
+    }
+}
+```
+
+A table that the file declares as an Excel table keeps its exact range and `name`. When a table looks wrong on an unusual layout, read `reasons` and try another `tableDetectionMode`.
+
+## Build AI context
+
+`toAIContext` runs the IR, the compact text, and the chunks in one call:
+
+```js
+const context = toAIContext(workbook, { maxTokens: 512 });
+console.log(context.text); // compact text of the whole workbook
+console.log(context.tokens); // token count of the text
+console.log(context.chunks.length);
+```
+
+Each chunk carries provenance, so an answer can cite the sheet and the cell range:
+
+```js
+for (const chunk of context.chunks) {
+    console.log(chunk.id, `${chunk.source.sheet}!${chunk.source.range}`, chunk.tokens);
+    // s1/t001/2 sales!B9-F11 104
+}
+```
+
+A chunk never cuts a row. A chunk stays within `maxTokens`, except a single oversized row.
+
+Options:
+
+| Option               | Default       | Meaning                                            |
+| -------------------- | ------------- | -------------------------------------------------- |
+| `tableDetectionMode` | `balanced`    | See above.                                         |
+| `tableFormat`        | `rows`        | `rows` or `records`.                               |
+| `includeComments`    | `true`        | Adds cell comments.                                |
+| `includeAssets`      | `true`        | Adds charts, shapes, and images.                   |
+| `maxTokens`          | `512`         | The token budget of one chunk. Must be above zero. |
+| `counter`            | char estimate | The `TokenCounter` that counts tokens.             |
+
+The three steps also exist on their own, when you want one part:
+
+```js
+const ir = buildWorkbookIR(workbook);
+const text = renderCompactMarkdown(ir, { tableFormat: "records" });
+const chunks = createContextChunks(ir, { maxTokens: 256, counter });
+```
+
+## Count tokens
+
+| Counter                       | Use it for                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| `createCharEstimateCounter()` | The default. Reads about 1.1x the `o200k_base` count. Good enough for budgets.    |
+| `createTiktokenCounter(enc)`  | Exact OpenAI counts. Needs the optional package `js-tiktoken`. Returns a promise. |
+| `createEncoderCounter(enc)`   | A counter that wraps your own `{ name, encode(text) }`.                           |
+| `createWhitespaceCounter()`   | Word counting. Do not use it for Japanese or Chinese text.                        |
+
+```js
+const counter = await createTiktokenCounter("o200k_base");
+const context = toAIContext(workbook, { maxTokens: 512, counter });
+```
+
+## Use in a browser or a worker
+
+A bundler imports the same entry. The browser runtime uses `DOMParser` and `DecompressionStream`:
+
+```js
+const bytes = new Uint8Array(await file.arrayBuffer());
+const workbook = await parseWorkbook(bytes, { fileName: file.name });
+```
+
+The `xlsx-context/worker` entry installs the DOM globals before the core loads, so a Web Worker can run the parse off the main thread. It exposes the same public functions.
+
+## Use the command line
+
+The CLI converts a workbook without any code. It writes Markdown, not AI context:
 
 ```bash
-npm install
-npm test        # builds dist/, then runs unit, workbook, and CLI tests
+npx xlsx-context sales.xlsx --out sales.md
+npx xlsx-context sales.xlsx --zip sales.zip --summary
+npx xlsx-context sales.xlsx --output-mode both --front-matter exclude --out sales.md
 ```
 
-Try the CLI on a fixture:
+See [Command line](./cli.md) for every flag, the exit codes, and the error format.
+
+## Check the package
+
+After a change to the code, run these steps in order:
 
 ```bash
-npm run cli -- tests/fixtures/chart/chart-mixed-sample01.xlsx --out /tmp/chart.md --summary
+npm run format:check
+npm run typecheck
+npm test
+npm run typecheck:consumer
+npm run test:perf
 ```
 
-## Repository map
-
-```text
-src/
-├── public/        # Public entry. Only names exported from public/index.ts are public API.
-├── core.ts        # Wires the layers together.
-├── model/         # Shared types: cell, table, worksheet, workbook.
-├── extraction/    # Reads the package: ZIP, XML, workbook, styles, locale, drawings.
-├── structure/     # Sheet meaning: addresses, tables, layout, number and date formats.
-├── formula/       # Formula syntax, references, and evaluation.
-└── outputs/
-    ├── markdown/  # Markdown, front matter, ZIP export, rich text.
-    └── ai-context/# IR, compact text, chunks, token counters.
-bin/               # CLI. It uses only the public API.
-skills/            # Agent skill that ships in the package.
-tests/             # See tests/README.md.
-```
-
-Dependencies go one way: `public` → `core` → `outputs`, `formula`, `structure`, `extraction`, all over `model`. Outputs never import each other. Code that both outputs need goes in `structure`. Details: [Architecture](./architecture.md).
-
-## Where a change goes
-
-| You want to                              | Change                                                             |
-| ---------------------------------------- | ------------------------------------------------------------------ |
-| Read a new part of the `.xlsx` package   | `src/extraction/`, then a field in `src/model/`                    |
-| Show a stored value differently          | `src/structure/formatting/` (`number-format.ts`, `date-format.ts`) |
-| Support a built-in format id or a locale | `src/extraction/workbook/workbook-locale.ts`                       |
-| Change how tables are found              | `src/structure/tables/table-detector.ts`                           |
-| Change Markdown                          | `src/outputs/markdown/`                                            |
-| Change the IR, compact text, or chunks   | `src/outputs/ai-context/` and `docs/ai-context.md`                 |
-| Add a public function, option, or type   | `src/public/`, `docs/api.md`, and `tests/types/consumer.ts`        |
-| Add a CLI flag                           | `bin/lib/cli-runner.mjs`, `docs/cli.md`, and `tests/cli/`          |
-
-A change to the public surface needs a review. Keep display values driven by the file: do not hard-code one country.
-
-## Commands
-
-| Command                      | Job                                                                   |
-| ---------------------------- | --------------------------------------------------------------------- |
-| `npm test`                   | Builds the library, then runs unit, workbook, and CLI tests.          |
-| `npm run test:unit`          | Runs `tests/e2e/unit`. No build is necessary.                         |
-| `npm run test:workbooks`     | Runs `tests/e2e/workbooks` and `tests/e2e/ai`. No build is necessary. |
-| `npm run test:cli`           | Builds, then runs `tests/cli`.                                        |
-| `npm run test:perf`          | Runs `tests/performance` and prints the measured times.               |
-| `npm run typecheck`          | Checks the types of `src` with `strict` on.                           |
-| `npm run typecheck:consumer` | Checks the declarations as a package user. Run `build:lib` first.     |
-| `npm run format`             | Formats the files with Prettier.                                      |
-| `npm run format:check`       | Fails when a file is not formatted.                                   |
-| `npm run build:lib`          | Builds `dist/lib` (JavaScript) and `dist/types` (declarations).       |
-| `npm run cli -- <file>`      | Runs the CLI from the repository.                                     |
-| `npm run bench:baseline`     | Measures time, size, and token counts on the fixtures.                |
-
-To run one test file: `npx vitest run --project workbooks rich.test`.
-
-`dist/` holds generated files. Do not edit them. Git ignores them.
-
-## Checks before a merge
-
-CI runs these steps in order. Run the same steps before you push a change to `src/`:
-
-1. `npm run format:check`
-2. `npm run typecheck`
-3. `npm test`
-4. `npm run typecheck:consumer`
-5. `npm run test:perf`
-
-## Tests
-
-`tests/README.md` explains each folder and where a new test goes. In short:
-
-- `tests/e2e/unit/` mirrors `src/`: `unit/structure/tables/border-grid.test.js` covers `src/structure/tables/border-grid.ts`.
-- `tests/e2e/workbooks/` opens real fixtures, one file per fixture folder. `core.test.js` holds hand-built workbooks for cases that need exact XML.
-- `tests/e2e/ai/` checks the IR, compact text, and chunks on fixtures.
-- Tests import TypeScript from `src` directly. Only `tests/cli` and `tests/types` use the built files.
-
-Write expected values from the workbook, not from the current output. Open the file in Excel or read it with an independent tool, then assert what Excel shows.
-
-## Fixtures
-
-Fixtures are `.xlsx` files in `tests/fixtures/<topic>/`. The inventory is in `tests/fixtures/README.md`.
-
-Rules:
-
-- One file has one purpose. Use one sheet when possible.
-- Use few values. Put a heading cell near the top that says what the sample tests.
-- Name the file `<topic>-<what>-sampleNN.xlsx`.
-- Save the file in Excel as usual, to keep the cached values. Use a hand-built workbook in `core.test.js` for a file without cached values.
-- Remove the metadata that Excel adds:
-    - the local path (`x15ac:absPath`) in `xl/workbook.xml`
-    - the author, the last editor, the dates, and the application in `docProps/`
-    - comments, threaded comments, persons, custom properties, external links, connections, embeddings, VBA, and printer settings
-
-`tests/e2e/workbooks/fixture-hygiene.test.js` fails when a fixture keeps this metadata. To check a file by hand, run `unzip -l <file.xlsx>` and `unzip -p <file.xlsx> docProps/core.xml`.
-
-## Code style
-
-- TypeScript with `strict` on. ES modules. Write imports with the `.js` suffix.
-- Import deep module paths directly. Group `index.ts` files only re-export.
-- Prettier: 4 spaces, 120 columns, double quotes.
-- Export plain functions and constants. Do not add `Api`, `Helper`, or `Manager` affixes. Keep one name for one thing.
-- Write comments in English under ASD-STE100: short sentences, active voice, one meaning per word. Explain the reason, not the code. Skip comments where the code is clear.
-
-## Benchmark
-
-```bash
-npm run bench:baseline -- --out bench-results/baseline.json
-```
-
-The report lists, for each fixture, the time of each stage, the memory change, the output size, and the AI context token counts for `rows` and `records`. The token counts are estimates, not the counts of a language model.
-
-## Release
-
-The package is not on the npm registry yet. `npm pack` builds `dist/` and writes the tarball. The tarball holds `bin/`, `dist/lib/`, `dist/types/`, `skills/`, `LICENSE`, and `README.md`.
+`npm test` builds `dist/` first. `tests/README.md` says what each test folder checks, and [Architecture](./architecture.md) says where code goes.

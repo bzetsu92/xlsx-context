@@ -88,6 +88,7 @@ describe("xlsx-context cli", () => {
         expect(result.stdout).toContain("--bom");
         expect(result.stdout).toContain("--formatting-mode");
         expect(result.stdout).toContain("--table-detection-mode");
+        expect(result.stdout).toContain("--merge-mode");
         expect(result.stdout).toContain("--front-matter");
         expect(result.stdout).toContain("GUI-aligned defaults:");
         expect(result.stdout).toContain("formatting-mode=gfm");
@@ -193,7 +194,7 @@ describe("xlsx-context cli", () => {
         }
     });
 
-    it("shows shape text and a Mermaid diagram by default and adds raw details on request", async () => {
+    it("writes no shapes to Markdown with or without shape details", async () => {
         const workspace = mkdtempSync(path.join(tmpdir(), "xlsx-context-cli-"));
         const fixturePath = fixture("shape", "shape-flowchart-sample01.xlsx");
         const defaultPath = path.join(workspace, "default.md");
@@ -212,11 +213,11 @@ describe("xlsx-context cli", () => {
             const defaultText = readFileSync(defaultPath, "utf8");
             const detailText = readFileSync(detailPath, "utf8");
             expect(defaultText).toContain("shape_details: exclude");
-            expect(defaultText).toContain("  - Shape 001 (Shape (flowChartTerminator)): 開始");
-            expect(defaultText).toContain("```mermaid\nflowchart LR\n");
-            expect(defaultText).not.toContain("#### Shape:");
-            expect(detailText).toContain("```mermaid\nflowchart LR\n");
-            expect(detailText).toContain("#### Shape: 001 (H3)");
+            // Markdown writes no shapes in either mode, because it cannot draw them as the sheet shows them.
+            for (const text of [defaultText, detailText]) {
+                expect(text).toContain("フローチャート図形サンプル");
+                expect(text).not.toMatch(/Shape|mermaid|sh00|\.svg|`xdr:|開始/);
+            }
         } finally {
             rmSync(workspace, { recursive: true, force: true });
         }
@@ -263,6 +264,37 @@ describe("xlsx-context cli", () => {
         } finally {
             rmSync(workspace, { recursive: true, force: true });
         }
+    });
+
+    it("prints master values in merged cells with --merge-mode repeat", async () => {
+        const workspace = mkdtempSync(path.join(tmpdir(), "xlsx-context-cli-"));
+        const outputPath = path.join(workspace, "merge.md");
+
+        try {
+            await execFileAsync(
+                process.execPath,
+                [BIN, fixture("merge", "merge-pattern-sample01.xlsx"), "--out", outputPath, "--merge-mode", "repeat"],
+                { cwd: ROOT }
+            );
+
+            const outputText = readFileSync(outputPath, "utf8");
+            expect(outputText).toContain("| 1 | 横結合 | 横結合 | 横結合 | 横結合 |");
+            expect(outputText).not.toContain("[←M←]");
+        } finally {
+            rmSync(workspace, { recursive: true, force: true });
+        }
+    });
+
+    it("fails for an invalid merge mode", async () => {
+        await expect(
+            execFileAsync(
+                process.execPath,
+                [BIN, fixture("merge", "merge-pattern-sample01.xlsx"), "--merge-mode", "invalid"],
+                { cwd: ROOT }
+            )
+        ).rejects.toMatchObject({
+            stderr: expect.stringContaining("Invalid merge mode: invalid"),
+        });
     });
 
     it("writes UTF-16BE markdown with BOM when requested", async () => {

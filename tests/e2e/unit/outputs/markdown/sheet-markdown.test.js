@@ -14,8 +14,6 @@ function createDeps(overrides = {}) {
             _outputMode = "display",
             formattingMode = "plain"
         ) => `${sheetIndex}_${sheetName}${formattingMode === "plain" ? "" : `_${formattingMode}`}.md`,
-        extractShapeBlocks: () => [],
-        renderHierarchicalRawEntries: () => [],
         parseCellAddress: (address) => {
             const match = String(address || "").match(/^([A-Z]+)(\d+)$/i);
             if (!match) return { row: 0, col: 0 };
@@ -30,10 +28,6 @@ function createDeps(overrides = {}) {
                 .replace(/\r\n?|\n/g, " ")
                 .replace(/\s+/g, " ")
                 .trim(),
-        defaultCellWidthEmu: 1,
-        defaultCellHeightEmu: 1,
-        shapeBlockGapXEmu: 1,
-        shapeBlockGapYEmu: 1,
         ...overrides,
     };
 }
@@ -345,7 +339,7 @@ describe("xlsx-context sheet markdown", () => {
             },
         ];
 
-        const entries = api.createAssetEntries(sheet, charts, [], [], { includeShapeDetails: false });
+        const entries = api.createAssetEntries(sheet, charts);
         const chartSection = entries[0].markdown;
         const imageSection = entries[1].markdown;
 
@@ -397,8 +391,7 @@ describe("xlsx-context sheet markdown", () => {
             },
         ];
 
-        const [entry] = api.createAssetEntries({ images: [] }, charts, [], [], {
-            includeShapeDetails: false,
+        const [entry] = api.createAssetEntries({ images: [] }, charts, {
             chartSources: [{ tableLabels: [], complete: false }],
         });
 
@@ -435,8 +428,7 @@ describe("xlsx-context sheet markdown", () => {
             },
         ];
 
-        const [entry] = api.createAssetEntries({ images: [] }, charts, [], [], {
-            includeShapeDetails: false,
+        const [entry] = api.createAssetEntries({ images: [] }, charts, {
             chartSources: [{ tableLabels: ["Table 001 (2:2-6:3)"], complete: true }],
         });
 
@@ -562,118 +554,34 @@ describe("xlsx-context sheet markdown", () => {
         expect(result.summary.comments).toBe(2);
     });
 
-    it("renders ungrouped shapes after grouped shape blocks", () => {
-        const api = sheetMarkdown.createSheetMarkdown(
-            createDeps({
-                renderHierarchicalRawEntries: () => ["- kind: rect"],
-            })
-        );
-        const shapes = [
-            {
-                anchor: "B3",
-                rawEntries: [{ key: "kind", value: "rect" }],
-                svgFilename: null,
-                svgPath: null,
-                svgData: null,
-            },
-            {
-                anchor: "E8",
-                rawEntries: [{ key: "kind", value: "rect" }],
-                svgFilename: "shape_002.svg",
-                svgPath: "assets/Sheet1/shape_002.svg",
-                svgData: new Uint8Array([2]),
-            },
-        ];
-        const shapeBlocks = [{ startRow: 3, startCol: 2, endRow: 3, endCol: 2, shapeIndexes: [0] }];
+    it("writes nothing for shapes, because Markdown cannot draw them as the sheet shows them", () => {
+        const api = sheetMarkdown.createSheetMarkdown(createDeps({}));
+        const workbook = { name: "book.xlsx", sheets: [] };
+        const box = { left: 0, top: 0, right: 10, bottom: 10 };
+        const sheet = {
+            name: "Sheet1",
+            index: 1,
+            cells: [],
+            merges: [],
+            images: [],
+            charts: [],
+            shapes: [
+                { anchor: "B3", kind: "Shape (flowChartProcess)", text: "Start", bbox: box, svgPath: "a.svg" },
+                { anchor: "E3", kind: "Shape (wedgeRectCallout)", text: "Note", calloutTip: { x: 1, y: 1 }, bbox: box },
+                {
+                    anchor: "C3",
+                    kind: "Straight Arrow Connector",
+                    text: "",
+                    bbox: box,
+                    connection: { startId: null, endId: null, arrow: "end" },
+                },
+            ],
+        };
 
-        const entries = api.createAssetEntries({ images: [] }, [], shapes, shapeBlocks, { includeShapeDetails: true });
-        const section = entries.map((entry) => entry.markdown).join("\n");
-
-        expect(entries.map((entry) => [entry.sortRow, entry.sortCol])).toEqual([
-            [3, 2],
-            [8, 5],
-        ]);
-        expect(section).toContain("### Shape Block: 001 (3:2-3:2)");
-        expect(section).toContain("- Shapes: Shape 001");
-        expect(section).toContain("### Ungrouped Shapes");
-        expect(section).toContain("#### Shape: 002 (E8)");
-        expect(section).toContain("![shape_002.svg](assets/Sheet1/shape_002.svg)");
-    });
-
-    it("draws joined shapes as a Mermaid flowchart and lists loose connectors", () => {
-        const api = sheetMarkdown.createSheetMarkdown(createDeps());
-        const box = (left, top) => ({ left, top, right: left + 10, bottom: top + 10 });
-        const shape = (fields) => ({ rawEntries: [], svgPath: null, connection: null, ...fields });
-        const shapes = [
-            shape({
-                anchor: "B2",
-                drawingId: "2",
-                kind: "Shape (flowChartTerminator)",
-                text: "Start",
-                bbox: box(0, 0),
-            }),
-            shape({
-                anchor: "B5",
-                drawingId: "3",
-                kind: "Shape (flowChartDecision)",
-                text: 'Is "A" > #1?',
-                bbox: box(0, 50),
-            }),
-            shape({ anchor: "B8", drawingId: "4", kind: "Rectangle", text: "Line 1\nLine 2", bbox: box(0, 100) }),
-            shape({
-                anchor: "B3",
-                drawingId: "5",
-                kind: "Straight Arrow Connector",
-                text: "",
-                bbox: box(0, 10),
-                connection: { startId: "2", endId: "3", arrow: "end" },
-            }),
-            shape({
-                anchor: "B6",
-                drawingId: "6",
-                kind: "Connector (bentConnector3)",
-                text: "yes",
-                bbox: box(0, 60),
-                // Arrowhead only at the start: the flow runs from the end shape to the start shape.
-                connection: { startId: "4", endId: "3", arrow: "start" },
-            }),
-            shape({
-                anchor: "D6",
-                drawingId: "7",
-                kind: "Straight Arrow Connector",
-                text: "",
-                bbox: box(30, 60),
-                connection: { startId: "4", endId: null, arrow: "end" },
-            }),
-        ];
-        const shapeBlocks = [{ startRow: 2, startCol: 2, endRow: 9, endCol: 4, shapeIndexes: [0, 1, 2, 3, 4, 5] }];
-
-        const [entry] = api.createAssetEntries({ images: [] }, [], shapes, shapeBlocks, { includeShapeDetails: false });
-
-        expect(entry.markdown).toContain(
-            [
-                "- Items:",
-                "  - Shape 001 (Shape (flowChartTerminator)): Start",
-                '  - Shape 002 (Shape (flowChartDecision)): Is "A" > #1?',
-                "  - Shape 003 (Rectangle): Line 1 / Line 2",
-                "  - Shape 004 (Straight Arrow Connector): Shape 001 → Shape 002",
-                "  - Shape 005 (Connector (bentConnector3)): Shape 002 → Shape 003 (yes)",
-                "  - Shape 006 (Straight Arrow Connector): not attached",
-            ].join("\n")
-        );
-        expect(entry.markdown).toContain(
-            [
-                "```mermaid",
-                "flowchart TD",
-                '    sh001(["Start"])',
-                '    sh002{"Is #quot;A#quot; #gt; #35;1?"}',
-                '    sh003["Line 1<br>Line 2"]',
-                "    sh001 --> sh002",
-                '    sh002 -->|"yes"| sh003',
-                "```",
-            ].join("\n")
-        );
-        expect(entry.markdown).not.toContain("#### Shape:");
+        for (const includeShapeDetails of [true, false]) {
+            const { markdown } = api.convertSheetToMarkdown(workbook, sheet, { includeShapeDetails });
+            expect(markdown).not.toMatch(/Start|Note|Shape|mermaid|sh00|\.svg/);
+        }
     });
 
     it("converts a minimal sheet into markdown", () => {
@@ -963,82 +871,6 @@ describe("xlsx-context sheet markdown", () => {
         const legacy = api.convertSheetToMarkdown(workbook, sheet, { formattingMode: "github" });
         expect(legacy.markdown).toBe(result.markdown);
         expect(legacy.summary.formattingMode).toBe("gfm");
-    });
-
-    it("keeps the shape summary and drops raw details when includeShapeDetails is disabled", () => {
-        const api = sheetMarkdown.createSheetMarkdown(
-            createDeps({
-                extractShapeBlocks: () => [{ startRow: 3, startCol: 2, endRow: 4, endCol: 3, shapeIndexes: [0] }],
-                renderHierarchicalRawEntries: () => ["- kind: rect", "- text: dummy"],
-            })
-        );
-        const workbook = { name: "book.xlsx", sheets: [] };
-        const sheet = {
-            name: "Sheet1",
-            index: 1,
-            cells: [],
-            merges: [],
-            images: [],
-            charts: [],
-            shapes: [
-                {
-                    anchor: "B3",
-                    kind: "Rectangle",
-                    text: "dummy",
-                    rawEntries: [{ key: "kind", value: "rect" }],
-                    svgFilename: null,
-                    svgPath: null,
-                    svgData: null,
-                },
-            ],
-        };
-
-        const enabled = api.convertSheetToMarkdown(workbook, sheet, {});
-        const disabled = api.convertSheetToMarkdown(workbook, sheet, { includeShapeDetails: false });
-
-        expect(enabled.markdown).toContain("### Shape Block: 001 (3:2-4:3)");
-        expect(enabled.markdown).toContain("#### Shape: 001 (B3)");
-        expect(disabled.markdown).toContain("### Shape Block: 001 (3:2-4:3)");
-        expect(disabled.markdown).toContain("  - Shape 001 (Rectangle): dummy");
-        expect(disabled.markdown).not.toContain("#### Shape:");
-    });
-
-    it("keeps a blank line between shape items when svg output is present", () => {
-        const api = sheetMarkdown.createSheetMarkdown(
-            createDeps({
-                extractShapeBlocks: () => [],
-                renderHierarchicalRawEntries: () => ["- kind: rect"],
-            })
-        );
-        const workbook = { name: "book.xlsx", sheets: [] };
-        const sheet = {
-            name: "Sheet1",
-            index: 1,
-            cells: [],
-            merges: [],
-            images: [],
-            charts: [],
-            shapes: [
-                {
-                    anchor: "H3",
-                    rawEntries: [{ key: "kind", value: "rect" }],
-                    svgFilename: "shape_001.svg",
-                    svgPath: "assets/Sheet1/shape_001.svg",
-                    svgData: new Uint8Array([1]),
-                },
-                {
-                    anchor: "K3",
-                    rawEntries: [{ key: "kind", value: "rect" }],
-                    svgFilename: "shape_002.svg",
-                    svgPath: "assets/Sheet1/shape_002.svg",
-                    svgData: new Uint8Array([2]),
-                },
-            ],
-        };
-
-        const result = api.convertSheetToMarkdown(workbook, sheet, {});
-
-        expect(result.markdown).toContain("![shape_001.svg](assets/Sheet1/shape_001.svg)\n\n#### Shape: 002 (K3)");
     });
 
     it("keeps line-start markdown markers literal in narrative output", () => {

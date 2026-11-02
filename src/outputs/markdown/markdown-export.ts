@@ -18,10 +18,6 @@ type WorkbookLike = {
             path: string;
             data: Uint8Array;
         }>;
-        shapes?: Array<{
-            svgPath: string | null;
-            svgData: Uint8Array | null;
-        }>;
     }>;
 };
 
@@ -229,7 +225,7 @@ function createMarkdownExportEntry(
     };
 }
 
-/** Collects image bytes and rendered shape SVGs. Skips shapes without SVG output. */
+/** Collects image bytes. Shapes have no Markdown output, so their SVGs stay out of the archive. */
 function createAssetExportEntries(workbook: WorkbookLike): ExportEntry[] {
     const entries: ExportEntry[] = [];
     for (const sheet of workbook.sheets) {
@@ -237,13 +233,6 @@ function createAssetExportEntries(workbook: WorkbookLike): ExportEntry[] {
             entries.push({
                 name: createExportEntryName(image.path),
                 data: image.data,
-            });
-        }
-        for (const shape of sheet.shapes || []) {
-            if (!shape.svgPath || !shape.svgData) continue;
-            entries.push({
-                name: createExportEntryName(shape.svgPath),
-                data: shape.svgData,
             });
         }
     }

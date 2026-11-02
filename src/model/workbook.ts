@@ -60,6 +60,8 @@ export type MarkdownOptions = {
     /** `github` is a deprecated alias of `gfm`. */
     formattingMode?: "plain" | "gfm" | "github";
     tableDetectionMode?: "balanced" | "border" | "planner-aware";
+    /** Text of cells that a merge covers. `repeat` (default) copies the master value, `empty` prints nothing, `marker` prints `[←M←]` or `[↑M↑]`. */
+    mergeMode?: "marker" | "repeat" | "empty";
 };
 
 /** One converted sheet with its summary counters. */

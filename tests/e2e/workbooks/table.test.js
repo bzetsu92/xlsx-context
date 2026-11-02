@@ -408,7 +408,7 @@ describe("table workbooks", () => {
         expect(markdownFile.markdown).toContain("# Book: table-basic-sample15.xlsx");
         expect(markdownFile.markdown).toContain("### Table: 001 (B3-T7)");
         expect(markdownFile.markdown).toContain("| 3 | 登録日 | entrydate | 3月13日 | 登録および更新日 |");
-        expect(markdownFile.markdown).toContain("| 4 | 更新日 | updatedate | 3月14日 | [↑M↑] |");
+        expect(markdownFile.markdown).toContain("| 4 | 更新日 | updatedate | 3月14日 | 登録および更新日 |");
         expect(markdownFile.markdown).toContain("※方眼紙＋結合＋さらに縦結合");
     });
 
@@ -452,7 +452,7 @@ describe("table workbooks", () => {
         expect(markdownFile.summary.tableScores.map((detail) => detail.range)).toEqual(["B3-T7"]);
         expect(markdownFile.markdown).toContain("# Book: table-basic-sample16.xlsx");
         expect(markdownFile.markdown).toContain("### Table: 001 (B3-T7)");
-        expect(markdownFile.markdown).toContain("| 項番 | 項目名称 | 物理名 | デフォルト値 | [←M←] | 備考 |");
+        expect(markdownFile.markdown).toContain("| 項番 | 項目名称 | 物理名 | デフォルト値 | デフォルト値 | 備考 |");
         expect(markdownFile.markdown).toContain("| 2 | 名前 | name | Taro | Ito | 何かの名前 |");
         expect(markdownFile.markdown).toContain("たまに結合漏れのセルがあって、さらに複数文字が登場");
     });

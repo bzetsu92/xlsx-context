@@ -96,16 +96,26 @@ describe("xlsx-context table detector", () => {
             merges: [{ startRow: 1, startCol: 1, endRow: 1, endCol: 2, ref: "A1:B1" }],
         };
 
-        const matrix = api.matrixFromCandidate(
-            sheet,
-            { startRow: 1, startCol: 1, endRow: 3, endCol: 3, score: 5, reasonSummary: [] },
-            { trimText: true, removeEmptyRows: true, removeEmptyColumns: true },
-            buildCellMap,
-            (cell) => cell?.outputValue || ""
-        );
+        const candidate = { startRow: 1, startCol: 1, endRow: 3, endCol: 3, score: 5, reasonSummary: [] };
+        const options = { trimText: true, removeEmptyRows: true, removeEmptyColumns: true };
+        const format = (cell) => cell?.outputValue || "";
 
-        expect(matrix).toEqual([
+        const marker = api.matrixFromCandidate(
+            sheet,
+            candidate,
+            { ...options, mergeMode: "marker" },
+            buildCellMap,
+            format
+        );
+        expect(marker).toEqual([
             ["Header", "[←M←]"],
+            ["Value", "A"],
+        ]);
+
+        // The default repeats the master value and keeps the same columns.
+        const repeat = api.matrixFromCandidate(sheet, candidate, options, buildCellMap, format);
+        expect(repeat).toEqual([
+            ["Header", "Header"],
             ["Value", "A"],
         ]);
     });

@@ -10,16 +10,16 @@ No LLM calls. No Python. One small runtime dependency. Node.js 20+ and modern br
 
 A CSV export or a raw cell dump loses most of what makes a business workbook readable:
 
-| In the workbook                                      | Raw cell dump           | `xlsx-context`                                              |
-| ---------------------------------------------------- | ----------------------- | ----------------------------------------------------------- |
-| Three tables and a title on one sheet                | One stream of cells     | Three tables in reading order, with the title as text       |
-| `13568` with format `#,##0`, `0.25` with format `0%` | `13568`, `0.25`         | `13,568`, `25%`                                             |
-| Date serial `46094`                                  | `46094`                 | `2026/3/13`, `3/13/2026`, or `13/3/2026`, as the file says  |
-| `=SUM(B3:B4)`                                        | Formula text or nothing | The cached result, with the formula kept beside it          |
-| Merged header cells, "graph paper" layouts           | Empty cells and noise   | One table with merge markers                                |
-| A bar chart over the table                           | Lost                    | Title, type, series ranges, and the table it reads          |
-| A flowchart drawn with shapes and connectors         | Lost                    | Shape text and `sh001 -> sh002` links, plus a Mermaid graph |
-| Hidden sheets and rows                               | Mixed in silently       | Kept and marked, or dropped on request                      |
+| In the workbook                                      | Raw cell dump           | `xlsx-context`                                             |
+| ---------------------------------------------------- | ----------------------- | ---------------------------------------------------------- |
+| Three tables and a title on one sheet                | One stream of cells     | Three tables in reading order, with the title as text      |
+| `13568` with format `#,##0`, `0.25` with format `0%` | `13568`, `0.25`         | `13,568`, `25%`                                            |
+| Date serial `46094`                                  | `46094`                 | `2026/3/13`, `3/13/2026`, or `13/3/2026`, as the file says |
+| `=SUM(B3:B4)`                                        | Formula text or nothing | The cached result, with the formula kept beside it         |
+| Merged header cells, "graph paper" layouts           | Empty cells and noise   | One table, merged value repeated in each covered cell      |
+| A bar chart over the table                           | Lost                    | Title, type, series ranges, and the table it reads         |
+| A flowchart drawn with shapes and connectors         | Lost                    | AI context only: shape text and `sh001 -> sh002` links     |
+| Hidden sheets and rows                               | Mixed in silently       | Kept and marked, or dropped on request                     |
 
 On the gold questions in this repository, compact output keeps **16 of 16** answers. A naive cell dump keeps 10.
 
@@ -91,7 +91,7 @@ Each chunk stands alone and points back to its source, so a retrieval step can c
 
 - Charts with title, type, series ranges, secondary axis, and the source table.
 - Images extracted with their anchor cell.
-- Shapes with their text, connectors resolved to the shapes they join, and flowcharts drawn as Mermaid.
+- Shapes in the AI context only: their text, and connectors resolved to the shapes they join. Markdown leaves shapes out, because it cannot draw them as Excel shows them.
 
 **Ready for AI**
 
@@ -103,7 +103,7 @@ Each chunk stands alone and points back to its source, so a retrieval step can c
 **Ready for people**
 
 - Markdown per sheet or one combined document with YAML front matter.
-- ZIP export with images and shape SVGs.
+- ZIP export with images.
 - UTF-8, UTF-16, UTF-32, and Shift_JIS output.
 
 ## Install
@@ -168,6 +168,7 @@ To read an .xlsx file, run `npx -y xlsx-context@latest <file> --out <file>.md --
 | [AI context](./docs/ai-context.md)           | Learn the IR, the text formats, chunks, and budgets. |
 | [API reference](./docs/api.md)               | Find every public function, option, and type.        |
 | [Command line](./docs/cli.md)                | Convert a workbook from a terminal.                  |
+| [MCP server](./docs/mcp.md)                  | Expose the library as tools for a chat client.       |
 | [Architecture](./docs/architecture.md)       | Learn the layers and the data flow.                  |
 | [Development](./docs/development.md)         | Build, test, and contribute.                         |
 

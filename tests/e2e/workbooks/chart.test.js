@@ -393,22 +393,12 @@ describe("chart workbooks", () => {
         expect(markdown).toContain("| Category | XY |\n| --- | --- |\n| 1 | 3 |\n| 2 | 4.5 |");
         expect(markdown).toContain("| Category | Visits |\n| --- | --- |\n| Jan | 7 |\n| Feb | 8 |");
         expect(markdown).not.toContain("- Source:");
-        // The arrowhead sits at the start shape (B), so the flow runs A to B.
-        expect(markdown).toContain("  - Shape 003 (Straight Arrow Connector): Shape 001 → Shape 002");
-        // The loose end has no shape, so the line names the cell it reaches.
-        expect(markdown).toContain("  - Shape 004 (Straight Arrow Connector): Shape 001 → N7 (no text nearby)");
-        expect(markdown).toContain(
-            ["```mermaid", "flowchart TD", '    sh001["A"]', '    sh002(("B"))', "    sh001 --> sh002", "```"].join(
-                "\n"
-            )
+        // Markdown writes no shapes, because it cannot draw them as the sheet shows them.
+        expect(markdown).not.toMatch(/Shape|mermaid|sh00|N7/);
+        // Charts follow their anchors: chart 1 (B3), chart 2 (B20), chart 3 (B40).
+        const order = ["### Chart: 001 (B3)", "### Chart: 002 (B20)", "### Chart: 003 (B40)"].map((heading) =>
+            markdown.indexOf(heading)
         );
-        // Assets follow their anchors: chart 1 (B3), shapes (K3), chart 2 (B20), chart 3 (B40).
-        const order = [
-            "### Chart: 001 (B3)",
-            "### Shape Block: 001",
-            "### Chart: 002 (B20)",
-            "### Chart: 003 (B40)",
-        ].map((heading) => markdown.indexOf(heading));
         expect(order.every((position) => position > 0)).toBe(true);
         expect([...order].sort((left, right) => left - right)).toEqual(order);
 

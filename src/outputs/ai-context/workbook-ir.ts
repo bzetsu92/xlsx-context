@@ -27,6 +27,7 @@ import { toMarkdownLinkTarget } from "../../structure/formatting/link-target.js"
 import { extractNarrativeBlocks } from "../../structure/layout/narrative-blocks.js";
 import { resolveConnectorEnds } from "../../structure/layout/shape-graph.js";
 import { resolveShapeTargets } from "../../structure/layout/shape-targets.js";
+import { findDecorativeShapes } from "../../structure/layout/shape-content.js";
 import { orderTablesForReading, planSheetReadingOrder } from "../../structure/layout/sheet-sections.js";
 import { detectTableCandidates } from "../../structure/tables/table-detector.js";
 import { planTableLayout } from "../../structure/tables/table-layout.js";
@@ -62,11 +63,36 @@ function hasValue(cellMap: Map<string, ParsedCell>, merges: MergeRange[], row: n
     return String(cell.outputValue || "").trim() !== "" || String(cell.rawValue || "").trim() !== "";
 }
 
-/** Converts one grid position to an IR cell. Missing cells stay empty. */
-function toIrCell(cellMap: Map<string, ParsedCell>, merges: MergeRange[], row: number, col: number): IrCell {
+/**
+ * Converts one grid position to an IR cell. Missing cells stay empty.
+ * In repeat mode a covered merge cell takes the master value. Formula and link stay with the master.
+ */
+function toIrCell(
+    cellMap: Map<string, ParsedCell>,
+    merges: MergeRange[],
+    row: number,
+    col: number,
+    mergeMode: AiIrOptions["mergeMode"] = "repeat"
+): IrCell {
     const cell = cellMap.get(`${row}:${col}`);
     const address = cell ? cell.address : `${colToLetters(col)}${row}`;
-    const merged = findMerge(merges, row, col) !== null;
+    const merge = findMerge(merges, row, col);
+    const merged = merge !== null;
+    const covered = merge !== null && (merge.startRow !== row || merge.startCol !== col);
+    if (covered && mergeMode !== "empty") {
+        const master = cellMap.get(`${merge.startRow}:${merge.startCol}`);
+        return {
+            address,
+            row,
+            col,
+            raw: master ? master.rawValue : "",
+            display: master ? master.outputValue : "",
+            valueType: master ? master.valueType : "",
+            merged,
+            formula: null,
+            hyperlink: null,
+        };
+    }
     if (!cell) {
         return { address, row, col, raw: "", display: "", valueType: "", merged, formula: null, hyperlink: null };
     }
@@ -153,8 +179,11 @@ function toIrShapes(sheet: ParsedSheet): IrShape[] {
     // Same resolver as the Markdown diagram, so both outputs report the same connections.
     const connectorEnds = resolveConnectorEnds(shapes);
     const shapeId = (index: number | null) => (index === null ? null : assetId("sh", index));
+    const resolvedTargets = resolveShapeTargets(sheet, colToLetters);
+    // Same rule as Markdown: a shape without text, links, or pointers tells a model nothing.
+    const decorative = findDecorativeShapes(shapes, connectorEnds, resolvedTargets);
     const targets = new Map<number, IrShapeTarget[]>();
-    for (const target of resolveShapeTargets(sheet, colToLetters)) {
+    for (const target of resolvedTargets) {
         const entry: IrShapeTarget = {
             role: target.role,
             cell: target.cell,
@@ -168,20 +197,22 @@ function toIrShapes(sheet: ParsedSheet): IrShape[] {
         if (list) list.push(entry);
         else targets.set(target.shapeIndex, [entry]);
     }
-    return shapes.map((shape, index) => {
+    return shapes.flatMap((shape, index): IrShape[] => {
+        if (decorative.has(index)) return [];
         const ends = connectorEnds.get(index);
         const shapeTargets = targets.get(index);
-        return {
-            id: assetId("sh", index),
-            anchor: shape.anchor,
-            kind: shape.kind,
-            name: shape.name,
-            text: String(shape.text || "").trim(),
-            ...(shape.markedText ? { markedText: shape.markedText } : {}),
-            ...(shape.look ? { look: shape.look } : {}),
-            connection: ends ? { from: shapeId(ends.from), to: shapeId(ends.to), arrow: ends.arrow } : null,
-            ...(shapeTargets ? { targets: shapeTargets } : {}),
-        };
+        return [
+            {
+                id: assetId("sh", index),
+                anchor: shape.anchor,
+                kind: shape.kind,
+                name: shape.name,
+                text: String(shape.text || "").trim(),
+                ...(shape.markedText ? { markedText: shape.markedText } : {}),
+                connection: ends ? { from: shapeId(ends.from), to: shapeId(ends.to), arrow: ends.arrow } : null,
+                ...(shapeTargets ? { targets: shapeTargets } : {}),
+            },
+        ];
     });
 }
 
@@ -200,7 +231,9 @@ function toIrTable(
     if (layout.rows.length === 0 || layout.cols.length === 0) {
         return null;
     }
-    const rows = layout.rows.map((row) => layout.cols.map((col) => toIrCell(cellMap, sheet.merges, row, col)));
+    const rows = layout.rows.map((row) =>
+        layout.cols.map((col) => toIrCell(cellMap, sheet.merges, row, col, options.mergeMode))
+    );
     const range = formatRange(candidate.startRow, candidate.startCol, candidate.endRow, candidate.endCol);
     const hasHeader = candidate.hasHeaderRow !== false;
     return {

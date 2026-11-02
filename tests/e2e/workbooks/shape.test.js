@@ -7,6 +7,13 @@ import { unzipEntries } from "../../../src/extraction/zip/zip-io.ts";
 import { createWorkbookExportArchive } from "../../../src/outputs/markdown/markdown-export.ts";
 import { FIXTURE_ROOT } from "../../helpers/paths.js";
 
+// Markdown writes no shapes, because it cannot draw them as the sheet shows them.
+function expectNoShapeMarkdown(markdown) {
+    expect(markdown).not.toMatch(/Shape|mermaid|sh00|\.svg|`xdr:/);
+}
+
+const svgText = (shape) => new TextDecoder().decode(shape.svgData);
+
 describe("shape workbooks", () => {
     const fixtureDir = FIXTURE_ROOT;
 
@@ -109,26 +116,7 @@ describe("shape workbooks", () => {
         expect(markdownFile.markdown).toContain("### Table: 001 (B3-E6)");
         expect(markdownFile.markdown).toContain("| 項目 | 値A | 値B | 値C |");
         expect(markdownFile.markdown).toContain("| 2026年 | 25,051 | 32,012 | 14,850 |");
-        expect(markdownFile.markdown).toContain("### Shape Block: 001 (");
-        expect(markdownFile.markdown).toContain("- Shapes: Shape 001, Shape 002, Shape 003");
-        expect(markdownFile.markdown).not.toContain("### Shapes");
-        expect(markdownFile.markdown).toContain("#### Shape: 001 (H3)");
-        expect(markdownFile.markdown).toContain("- `xdr:oneCellAnchor`");
-        expect(markdownFile.markdown).toContain("    - `xdr:from`");
-        expect(markdownFile.markdown).toContain("        - `xdr:col#text`: `7`");
-        expect(markdownFile.markdown).toContain("    - `xdr:sp`");
-        expect(markdownFile.markdown).toContain("- `xdr:cNvPr@name`: `テキスト ボックス 1`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `テキストボックスの例`");
-        expect(markdownFile.markdown).toContain("- SVG: assets/shape-basic/shape_001.svg");
-        expect(markdownFile.markdown).toContain("![shape_001.svg](assets/shape-basic/shape_001.svg)");
-        expect(markdownFile.markdown).toContain("#### Shape: 002 (H8)");
-        expect(markdownFile.markdown).toContain("- `xdr:twoCellAnchor`");
-        expect(markdownFile.markdown).toContain("    - `xdr:cxnSp`");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `straightConnector1`");
-        expect(markdownFile.markdown).toContain("- `a:ext@cx`: `1308100`");
-        expect(markdownFile.markdown).toContain("#### Shape: 003 (K3)");
-        expect(markdownFile.markdown).toContain("- `xdr:cNvPr@name`: `正方形/長方形 4`");
-        expect(markdownFile.markdown).toContain("![shape_003.svg](assets/shape-basic/shape_003.svg)");
+        expectNoShapeMarkdown(markdownFile.markdown);
         expect(markdownFile.markdown).not.toContain("### Image:");
         expect(markdownFile.markdown).not.toContain("### Chart:");
     });
@@ -154,11 +142,10 @@ describe("shape workbooks", () => {
         });
 
         expect(sheet.shapes).toEqual([]);
-        expect(files[0].markdown).not.toContain("### Shape Block:");
-        expect(files[0].markdown).not.toContain("#### Shape:");
+        expectNoShapeMarkdown(files[0].markdown);
     });
 
-    it("exports shape SVG assets into the markdown+assets archive", async () => {
+    it("keeps shape SVGs out of the markdown+assets archive", async () => {
         const api = core;
         const fixtureName = "shape-basic-sample01.xlsx";
         const fixturePath = path.resolve(fixtureDir, "shape", fixtureName);
@@ -180,18 +167,11 @@ describe("shape workbooks", () => {
             archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength)
         );
 
-        expect(extracted.has("output/shape-basic-sample01.md")).toBe(true);
-        expect(extracted.has("output/assets/shape-basic/shape_001.svg")).toBe(true);
-        expect(extracted.has("output/assets/shape-basic/shape_002.svg")).toBe(true);
-        expect(extracted.has("output/assets/shape-basic/shape_003.svg")).toBe(true);
+        expect([...extracted.keys()]).toEqual(["output/shape-basic-sample01.md"]);
+        expectNoShapeMarkdown(new TextDecoder().decode(extracted.get("output/shape-basic-sample01.md")));
 
-        const markdownText = new TextDecoder().decode(extracted.get("output/shape-basic-sample01.md"));
-        expect(markdownText).toContain("#### Shape: 001 (H3)");
-        expect(markdownText).toContain("![shape_001.svg](assets/shape-basic/shape_001.svg)");
-
-        const shape1Svg = new TextDecoder().decode(extracted.get("output/assets/shape-basic/shape_001.svg"));
-        const shape2Svg = new TextDecoder().decode(extracted.get("output/assets/shape-basic/shape_002.svg"));
-        const shape3Svg = new TextDecoder().decode(extracted.get("output/assets/shape-basic/shape_003.svg"));
+        // The parser still draws each shape. The SVG stays on the model only.
+        const [shape1Svg, shape2Svg, shape3Svg] = workbook.sheets[0].shapes.map(svgText);
         expect(shape1Svg).toContain("<svg");
         expect(shape1Svg).toContain("<text");
         expect(shape2Svg).toContain("<svg");
@@ -200,7 +180,7 @@ describe("shape workbooks", () => {
         expect(shape3Svg).toContain("<rect");
     });
 
-    it("parses the shape-flowchart fixture workbook with flowchart raw metadata and connector SVG export", async () => {
+    it("parses the shape-flowchart fixture workbook with flowchart raw metadata", async () => {
         const api = core;
         const fixtureName = "shape-flowchart-sample01.xlsx";
         const fixturePath = path.resolve(fixtureDir, "shape", fixtureName);
@@ -313,43 +293,12 @@ describe("shape workbooks", () => {
         expect(markdownFile.markdown).toContain("# Book: shape-flowchart-sample01.xlsx");
         expect(markdownFile.markdown).toContain("フローチャート図形サンプル");
         expect(markdownFile.markdown).toContain("### Table: 001 (B3-E6)");
-        expect(markdownFile.markdown).toContain("### Shape Block: 001 (H3-S7)");
-        expect(markdownFile.markdown).toContain(
-            "- Shapes: Shape 001, Shape 002, Shape 003, Shape 004, Shape 005, Shape 006, Shape 007"
-        );
-        expect(markdownFile.markdown).not.toContain("### Shapes");
-        expect(markdownFile.markdown).toContain("#### Shape: 001 (H3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `flowChartTerminator`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `開始`");
-        expect(markdownFile.markdown).toContain("#### Shape: 003 (N3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `flowChartDecision`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `条件判断`");
-        expect(markdownFile.markdown).toContain("#### Shape: 005 (I4)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `straightConnector1`");
-        expect(markdownFile.markdown).toContain("- `a:endCxn@id`: `6`");
-        expect(markdownFile.markdown).toContain("![shape_005.svg](assets/shape-flowchart/shape_005.svg)");
-        expect(markdownFile.markdown).toContain("![shape_006.svg](assets/shape-flowchart/shape_006.svg)");
-        expect(markdownFile.markdown).toContain("![shape_007.svg](assets/shape-flowchart/shape_007.svg)");
-        expect(markdownFile.markdown).toContain(
-            [
-                "```mermaid",
-                "flowchart LR",
-                '    sh001(["開始"])',
-                '    sh002["処理"]',
-                '    sh003{"条件判断"}',
-                '    sh004[/"データ"/]',
-                "    sh001 --> sh002",
-                "    sh002 --> sh003",
-                "    sh003 --> sh004",
-                "```",
-            ].join("\n")
-        );
-        expect(markdownFile.markdown).toContain("  - Shape 005 (Straight Arrow Connector): Shape 001 → Shape 002");
+        expectNoShapeMarkdown(markdownFile.markdown);
         expect(markdownFile.markdown).not.toContain("### Image:");
         expect(markdownFile.markdown).not.toContain("### Chart:");
     });
 
-    it("exports flowchart connector SVG assets into the markdown+assets archive", async () => {
+    it("keeps flowchart SVGs out of the markdown+assets archive", async () => {
         const api = core;
         const fixtureName = "shape-flowchart-sample01.xlsx";
         const fixturePath = path.resolve(fixtureDir, "shape", fixtureName);
@@ -371,24 +320,16 @@ describe("shape workbooks", () => {
             archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength)
         );
 
-        expect(extracted.has("output/shape-flowchart-sample01.md")).toBe(true);
-        expect(extracted.has("output/assets/shape-flowchart/shape_005.svg")).toBe(true);
-        expect(extracted.has("output/assets/shape-flowchart/shape_006.svg")).toBe(true);
-        expect(extracted.has("output/assets/shape-flowchart/shape_007.svg")).toBe(true);
+        expect([...extracted.keys()]).toEqual(["output/shape-flowchart-sample01.md"]);
+        expectNoShapeMarkdown(new TextDecoder().decode(extracted.get("output/shape-flowchart-sample01.md")));
+
         // Flowchart presets have no exact outline. They get a dashed fallback box with the preset name.
-        expect(extracted.has("output/assets/shape-flowchart/shape_001.svg")).toBe(true);
-        const shape1Svg = new TextDecoder().decode(extracted.get("output/assets/shape-flowchart/shape_001.svg"));
+        const shapes = workbook.sheets[0].shapes;
+        const shape1Svg = svgText(shapes[0]);
         expect(shape1Svg).toContain('data-prst="flowChartTerminator"');
         expect(shape1Svg).toContain('stroke-dasharray="6 3"');
         expect(shape1Svg).toContain("開始");
-
-        const markdownText = new TextDecoder().decode(extracted.get("output/shape-flowchart-sample01.md"));
-        expect(markdownText).toContain("#### Shape: 001 (H3)");
-        expect(markdownText).toContain("![shape_005.svg](assets/shape-flowchart/shape_005.svg)");
-
-        const shape5Svg = new TextDecoder().decode(extracted.get("output/assets/shape-flowchart/shape_005.svg"));
-        const shape6Svg = new TextDecoder().decode(extracted.get("output/assets/shape-flowchart/shape_006.svg"));
-        const shape7Svg = new TextDecoder().decode(extracted.get("output/assets/shape-flowchart/shape_007.svg"));
+        const [shape5Svg, shape6Svg, shape7Svg] = shapes.slice(4, 7).map(svgText);
         expect(shape5Svg).toContain("<svg");
         expect(shape5Svg).toContain("<line");
         expect(shape6Svg).toContain("<svg");
@@ -495,26 +436,12 @@ describe("shape workbooks", () => {
         expect(markdownFile.markdown).toContain("## Sheet: shape-block-arrow");
         expect(markdownFile.markdown).toContain("# Book: shape-block-arrow-sample01.xlsx");
         expect(markdownFile.markdown).toContain("ブロック矢印サンプル");
-        expect(markdownFile.markdown).toContain("### Shape Block: 001 (H3-R14)");
-        expect(markdownFile.markdown).toContain("- Shapes: Shape 001, Shape 002, Shape 003, Shape 004, Shape 005");
-        expect(markdownFile.markdown).not.toContain("### Shapes");
-        expect(markdownFile.markdown).toContain("#### Shape: 001 (H3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `rightArrow`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `右矢印`");
-        expect(markdownFile.markdown).toContain("#### Shape: 002 (K3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `leftRightArrow`");
-        expect(markdownFile.markdown).toContain("#### Shape: 003 (N3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `upArrow`");
-        expect(markdownFile.markdown).toContain("#### Shape: 004 (Q3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `uturnArrow`");
-        expect(markdownFile.markdown).toContain("#### Shape: 005 (H8)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `quadArrow`");
-        expect(markdownFile.markdown).toContain("![shape_001.svg](assets/shape-block-arrow/shape_001.svg)");
+        expectNoShapeMarkdown(markdownFile.markdown);
         expect(markdownFile.markdown).not.toContain("### Image:");
         expect(markdownFile.markdown).not.toContain("### Chart:");
     });
 
-    it("exports fallback SVG assets for the block-arrow fixture archive", async () => {
+    it("draws fallback SVGs for block arrows and keeps them out of the archive", async () => {
         const api = core;
         const fixtureName = "shape-block-arrow-sample01.xlsx";
         const fixturePath = path.resolve(fixtureDir, "shape", fixtureName);
@@ -536,22 +463,9 @@ describe("shape workbooks", () => {
             archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength)
         );
 
-        expect(extracted.has("output/shape-block-arrow-sample01.md")).toBe(true);
-        expect(Array.from(extracted.keys()).sort()).toEqual([
-            "output/assets/shape-block-arrow/shape_001.svg",
-            "output/assets/shape-block-arrow/shape_002.svg",
-            "output/assets/shape-block-arrow/shape_003.svg",
-            "output/assets/shape-block-arrow/shape_004.svg",
-            "output/assets/shape-block-arrow/shape_005.svg",
-            "output/shape-block-arrow-sample01.md",
-        ]);
-        const shape4Svg = new TextDecoder().decode(extracted.get("output/assets/shape-block-arrow/shape_004.svg"));
-        expect(shape4Svg).toContain('data-prst="uturnArrow"');
-
-        const markdownText = new TextDecoder().decode(extracted.get("output/shape-block-arrow-sample01.md"));
-        expect(markdownText).toContain("#### Shape: 001 (H3)");
-        expect(markdownText).toContain("- `a:prstGeom@prst`: `uturnArrow`");
-        expect(markdownText).toContain("![shape_001.svg](assets/shape-block-arrow/shape_001.svg)");
+        expect([...extracted.keys()]).toEqual(["output/shape-block-arrow-sample01.md"]);
+        expectNoShapeMarkdown(new TextDecoder().decode(extracted.get("output/shape-block-arrow-sample01.md")));
+        expect(svgText(workbook.sheets[0].shapes[3])).toContain('data-prst="uturnArrow"');
     });
 
     it("parses the shape-callout fixture workbook with callout raw metadata and text extraction", async () => {
@@ -649,28 +563,13 @@ describe("shape workbooks", () => {
         expect(markdownFile.markdown).toContain("## Sheet: shape-callout");
         expect(markdownFile.markdown).toContain("# Book: shape-callout-sample01.xlsx");
         expect(markdownFile.markdown).toContain("吹き出しサンプル");
-        expect(markdownFile.markdown).toContain("### Shape Block: 001 (H3-P11)");
-        expect(markdownFile.markdown).toContain("- Shapes: Shape 001, Shape 002, Shape 003, Shape 004");
-        expect(markdownFile.markdown).not.toContain("### Shapes");
-        expect(markdownFile.markdown).toContain("#### Shape: 001 (H3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `wedgeRoundRectCallout`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `角四角`");
-        expect(markdownFile.markdown).toContain("#### Shape: 002 (K3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `wedgeEllipseCallout`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `楕円`");
-        expect(markdownFile.markdown).toContain("#### Shape: 003 (N3)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `cloudCallout`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `雲`");
-        expect(markdownFile.markdown).toContain("#### Shape: 004 (H8)");
-        expect(markdownFile.markdown).toContain("- `a:prstGeom@prst`: `accentBorderCallout1`");
-        expect(markdownFile.markdown).toContain("- `a:t#text`: `注釈`");
-        expect(markdownFile.markdown).toContain("![shape_001.svg](assets/shape-callout/shape_001.svg)");
-        expect(markdownFile.markdown).toContain("  - Shape 003 (Shape (cloudCallout)): 雲");
+        expectNoShapeMarkdown(markdownFile.markdown);
+        expect(markdownFile.markdown).not.toContain("雲");
         expect(markdownFile.markdown).not.toContain("### Image:");
         expect(markdownFile.markdown).not.toContain("### Chart:");
     });
 
-    it("exports fallback SVG assets for the callout fixture archive", async () => {
+    it("draws fallback SVGs for callouts and keeps them out of the archive", async () => {
         const api = core;
         const fixtureName = "shape-callout-sample01.xlsx";
         const fixturePath = path.resolve(fixtureDir, "shape", fixtureName);
@@ -692,21 +591,10 @@ describe("shape workbooks", () => {
             archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength)
         );
 
-        expect(extracted.has("output/shape-callout-sample01.md")).toBe(true);
-        expect(Array.from(extracted.keys()).sort()).toEqual([
-            "output/assets/shape-callout/shape_001.svg",
-            "output/assets/shape-callout/shape_002.svg",
-            "output/assets/shape-callout/shape_003.svg",
-            "output/assets/shape-callout/shape_004.svg",
-            "output/shape-callout-sample01.md",
-        ]);
-        const shape3Svg = new TextDecoder().decode(extracted.get("output/assets/shape-callout/shape_003.svg"));
+        expect([...extracted.keys()]).toEqual(["output/shape-callout-sample01.md"]);
+        expectNoShapeMarkdown(new TextDecoder().decode(extracted.get("output/shape-callout-sample01.md")));
+        const shape3Svg = svgText(workbook.sheets[0].shapes[2]);
         expect(shape3Svg).toContain('data-prst="cloudCallout"');
         expect(shape3Svg).toContain("雲");
-
-        const markdownText = new TextDecoder().decode(extracted.get("output/shape-callout-sample01.md"));
-        expect(markdownText).toContain("#### Shape: 001 (H3)");
-        expect(markdownText).toContain("- `a:prstGeom@prst`: `cloudCallout`");
-        expect(markdownText).toContain("![shape_001.svg](assets/shape-callout/shape_001.svg)");
     });
 });

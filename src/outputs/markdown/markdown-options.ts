@@ -7,6 +7,7 @@ type MarkdownOptions = {
     outputMode?: "display" | "raw" | "both" | string;
     formattingMode?: "plain" | "gfm" | "github" | string;
     tableDetectionMode?: "balanced" | "border" | "planner-aware" | string;
+    mergeMode?: "marker" | "repeat" | "empty" | string;
 };
 
 type ResolvedMarkdownOptions = {
@@ -18,6 +19,7 @@ type ResolvedMarkdownOptions = {
     outputMode: "display" | "raw" | "both";
     formattingMode: "plain" | "gfm";
     tableDetectionMode: "balanced" | "border" | "planner-aware";
+    mergeMode: "marker" | "repeat" | "empty";
 };
 
 const OUTPUT_MODES = ["display", "raw", "both"] as const;
@@ -27,6 +29,7 @@ const FORMATTING_MODE_ALIASES: Record<string, "plain" | "gfm"> = {
     github: "gfm",
 };
 const TABLE_DETECTION_MODES = ["balanced", "border", "planner-aware"] as const;
+const MERGE_MODES = ["marker", "repeat", "empty"] as const;
 const TABLE_DETECTION_MODE_ALIASES: Record<string, "balanced" | "border" | "planner-aware"> = {
     "border-priority": "border",
 };
@@ -65,6 +68,10 @@ function normalizeTableDetectionMode(value?: string | null): "balanced" | "borde
     return normalizeEnum(value, TABLE_DETECTION_MODES, "balanced", TABLE_DETECTION_MODE_ALIASES);
 }
 
+function normalizeMergeMode(value?: string | null): "marker" | "repeat" | "empty" {
+    return normalizeEnum(value, MERGE_MODES, "repeat");
+}
+
 /** Fills option defaults. Unknown modes fall back to display, plain, and balanced. */
 function resolveMarkdownOptions(options: MarkdownOptions = {}): ResolvedMarkdownOptions {
     return {
@@ -76,6 +83,7 @@ function resolveMarkdownOptions(options: MarkdownOptions = {}): ResolvedMarkdown
         outputMode: normalizeOutputMode(options.outputMode),
         formattingMode: normalizeFormattingMode(options.formattingMode),
         tableDetectionMode: normalizeTableDetectionMode(options.tableDetectionMode),
+        mergeMode: normalizeMergeMode(options.mergeMode),
     };
 }
 
@@ -86,6 +94,8 @@ export {
     FORMATTING_MODE_ALIASES,
     TABLE_DETECTION_MODES,
     TABLE_DETECTION_MODE_ALIASES,
+    MERGE_MODES,
+    normalizeMergeMode,
     normalizeOutputMode,
     normalizeFormattingMode,
     normalizeTableDetectionMode,

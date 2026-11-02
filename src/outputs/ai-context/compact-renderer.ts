@@ -147,7 +147,9 @@ function renderCompactShape(shape: IrShape): string {
     const link = shape.connection
         ? `${shape.connection.from ?? "?"} ${arrows[shape.connection.arrow]} ${shape.connection.to ?? "?"}`
         : "";
+    // A tip on an empty cell tells a model nothing, so only tips on text, shapes, or pictures show.
     const refers = (shape.targets || [])
+        .filter((target) => target.text || target.shape || target.image)
         .map((target) => {
             const at =
                 target.textAddress && target.text ? `${target.textAddress} "${oneLine(target.text)}"` : target.cell;
@@ -221,8 +223,8 @@ function renderCompactSheet(sheet: IrSheet, options: CompactRenderOptions): stri
  * Keeps sheet names, table ranges, and cell values. Omits front
  * matter, padded tables, merge tokens, empty sections, and
  * surrounding whitespace inside cells.
- * Merged non-master cells stay empty. The table range keeps
- * the merge recoverable from the source workbook.
+ * Covered merge cells print the value that the IR mergeMode
+ * gave them: the master value by default, or nothing.
  */
 function renderCompactMarkdown(ir: WorkbookIR, options: CompactRenderOptions = {}): string {
     return ir.sheets.map((sheet) => renderCompactSheet(sheet, options)).join("\n\n");

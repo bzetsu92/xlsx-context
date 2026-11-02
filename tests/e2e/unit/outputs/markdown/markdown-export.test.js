@@ -150,17 +150,14 @@ describe("xlsx-context markdown export", () => {
             archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength)
         );
 
-        expect(entries.map((entry) => entry.name).sort()).toEqual([
-            "output/images/pic.png",
-            "output/sample.md",
-            "output/shapes/shape_001.svg",
-        ]);
+        // Shapes have no Markdown output, so their SVGs stay out of the archive.
+        expect(entries.map((entry) => entry.name).sort()).toEqual(["output/images/pic.png", "output/sample.md"]);
         expect(new TextDecoder().decode(extracted.get("output/sample.md"))).toContain("# Sheet1");
         expect(extracted.get("output/images/pic.png")).toEqual(new Uint8Array([1, 2, 3]));
-        expect(extracted.get("output/shapes/shape_001.svg")).toEqual(new Uint8Array([4, 5]));
+        expect(extracted.has("output/shapes/shape_001.svg")).toBe(false);
     });
 
-    it("creates asset entries without markdown and skips incomplete shape svg assets", () => {
+    it("creates asset entries without markdown and leaves shape svgs out", () => {
         const api = markdownExport;
         const workbook = {
             name: "sample.xlsx",
@@ -179,12 +176,8 @@ describe("xlsx-context markdown export", () => {
         expect(api.createMarkdownExportEntry(workbook, [])).toBeNull();
         expect(api.createAssetExportEntries(workbook)).toEqual([
             { name: "output/images/pic.png", data: new Uint8Array([1, 2, 3]) },
-            { name: "output/shapes/shape_001.svg", data: new Uint8Array([4, 5]) },
         ]);
-        expect(api.createExportEntries(workbook, []).map((entry) => entry.name)).toEqual([
-            "output/images/pic.png",
-            "output/shapes/shape_001.svg",
-        ]);
+        expect(api.createExportEntries(workbook, []).map((entry) => entry.name)).toEqual(["output/images/pic.png"]);
     });
 
     it("creates encoded payload bytes for UTF-16BE with BOM", () => {

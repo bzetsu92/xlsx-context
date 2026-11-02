@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorName, readShapeLook, readThemeColors } from "../../../../../src/extraction/assets/shape-look.ts";
+import { readShapeLook, readThemeColors } from "../../../../../src/extraction/assets/shape-look.ts";
 import { getFirstDescendantByLocalName, xmlToDocument } from "../../../../../src/extraction/xml/xml-utils.ts";
 
 const decode = (bytes) => new TextDecoder().decode(bytes);

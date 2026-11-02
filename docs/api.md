@@ -42,11 +42,10 @@ Returns one `MarkdownFile` for one sheet.
 
 The command line uses `gfm` (GitHub Flavored Markdown) as the default `formattingMode`. The old name `github` is a deprecated alias of `gfm`.
 
-Charts, images, and shape blocks appear at their anchors, next to the tables and text around them.
+Charts and images appear at their anchors, next to the tables and text around them.
 A chart names the tables that hold its series (`- Source:`).
 When no table on the sheet holds every series, the chart shows its cached data as a table.
-A shape block lists each shape with its text. Shapes that connectors join also appear as a Mermaid flowchart.
-`includeShapeDetails: false` keeps the list and the flowchart. It drops the raw drawing entries.
+Markdown leaves shapes out, because it cannot draw them as Excel shows them. The AI context keeps shape text.
 
 ### `MarkdownFile`
 

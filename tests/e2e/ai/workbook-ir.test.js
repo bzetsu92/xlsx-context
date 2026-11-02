@@ -27,6 +27,29 @@ describe("buildWorkbookIR()", () => {
         expect(gridCells.find((cell) => cell.address === "E6")).toMatchObject({ raw: "46094", display: "3月13日" });
     });
 
+    it("never writes merge marker tokens and repeats master values by default", async () => {
+        const workbook = await parseFixture(core, "merge/merge-pattern-sample01.xlsx");
+        const markerPattern = /\[←M←\]|\[↑M↑\]/;
+        const cellAt = (ir, address) =>
+            ir.sheets[0].tables.flatMap((table) => table.rows.flat()).find((cell) => cell.address === address);
+
+        const repeat = aiWorkbookIr.buildWorkbookIR(workbook);
+        const empty = aiWorkbookIr.buildWorkbookIR(workbook, { mergeMode: "empty" });
+
+        // B8:B9 is a vertical merge. B9 is the covered cell.
+        expect(cellAt(empty, "B9")).toMatchObject({ display: "", merged: true });
+        expect(cellAt(repeat, "B9")).toMatchObject({ display: "縦結合", merged: true, formula: null });
+        // Covered cells only change value. The table shape stays the same.
+        const shape = (ir) => ir.sheets[0].tables.map((table) => table.rows.map((row) => row.length));
+        expect(shape(repeat)).toEqual(shape(empty));
+
+        const emptyText = aiCompactRenderer.renderCompactMarkdown(empty);
+        const repeatText = aiCompactRenderer.renderCompactMarkdown(repeat);
+        expect(emptyText).not.toMatch(markerPattern);
+        expect(repeatText).not.toMatch(markerPattern);
+        expect(repeatText).toContain("| 2 | 縦結合 | 縦結合 | 縦結合 |");
+    });
+
     it("keeps narrative text free of Markdown escapes and heading anchors", async () => {
         const api = core;
         const irApi = aiWorkbookIr;
@@ -200,16 +223,13 @@ describe("buildWorkbookIR()", () => {
         ]);
     });
 
-    it("keeps shape text", async () => {
+    it("keeps shape text and drops decoration shapes", async () => {
         const workbook = await parseFixture(core, "shape/shape-basic-sample01.xlsx");
         const shapes = aiWorkbookIr.buildWorkbookIR(workbook).sheets[0].shapes;
 
         // Text box, arrow connector, and rectangle in xl/drawings/drawing1.xml. Only the text box has text.
-        expect(shapes.map((shape) => [shape.id, shape.text])).toEqual([
-            ["sh001", "テキストボックスの例"],
-            ["sh002", ""],
-            ["sh003", ""],
-        ]);
+        // The connector ends on empty cells and the rectangle is empty, so both carry nothing for a model.
+        expect(shapes.map((shape) => [shape.id, shape.text])).toEqual([["sh001", "テキストボックスの例"]]);
     });
 
     it("matches Markdown chart and image ids and anchors on every fixture", async () => {

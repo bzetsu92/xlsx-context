@@ -243,51 +243,6 @@ function parseShapeRawEntries(anchor: Element, deps: ParseAssetDependencies): { 
     return flattenXmlNodeEntries(anchor, deps, "", entries);
 }
 
-/** Renders flat entries as indented Markdown bullets. Rebuilds the tree from slash-separated paths. */
-function renderHierarchicalRawEntries(entries: { key: string; value: string }[]): string[] {
-    type RawTreeNode = {
-        children: Map<string, RawTreeNode>;
-        value: string | null;
-    };
-
-    const root: RawTreeNode = {
-        children: new Map<string, RawTreeNode>(),
-        value: null,
-    };
-
-    for (const entry of entries) {
-        const parts = entry.key.split("/").filter(Boolean);
-        let current = root;
-        for (const part of parts) {
-            if (!current.children.has(part)) {
-                current.children.set(part, {
-                    children: new Map<string, RawTreeNode>(),
-                    value: null,
-                });
-            }
-            current = current.children.get(part)!;
-        }
-        current.value = entry.value;
-    }
-
-    const lines: string[] = [];
-
-    function visit(node: RawTreeNode, depth: number): void {
-        for (const [key, child] of node.children.entries()) {
-            const indent = " ".repeat(depth * 4);
-            if (child.value !== null) {
-                lines.push(`${indent}- \`${key}\`: \`${child.value}\``);
-            } else {
-                lines.push(`${indent}- \`${key}\``);
-            }
-            visit(child, depth + 1);
-        }
-    }
-
-    visit(root, 0);
-    return lines;
-}
-
 /** Names the group from its header. Falls back to the drawing id. */
 function groupDisplayName(groupNode: Element, deps: ParseAssetDependencies, fallback: string): string {
     const header =
@@ -474,4 +429,4 @@ function parseDrawingShapes(
     return shapes;
 }
 
-export { extractShapeBlocks, parseDrawingShapes, renderHierarchicalRawEntries };
+export { extractShapeBlocks, parseDrawingShapes };

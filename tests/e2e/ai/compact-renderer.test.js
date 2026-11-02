@@ -38,4 +38,14 @@ describe("renderCompactMarkdown()", () => {
         );
         expect(flowCompact).toContain("[H3] Shape sh001 (Shape (flowChartTerminator), フローチャート: 端子 2): 開始");
     });
+
+    it("hides callout tips that land on empty cells", async () => {
+        const apis = bootAiApis();
+        const ir = apis.ir.buildWorkbookIR(await parseFixture(apis.core, "shape/shape-callout-sample01.xlsx"));
+
+        const compact = apis.compact.renderCompactMarkdown(ir);
+
+        expect(compact).toContain("[H3] Shape sh001 (Shape (wedgeRoundRectCallout), 角丸四角形吹き出し 2): 角四角");
+        expect(compact).not.toContain("points to");
+    });
 });

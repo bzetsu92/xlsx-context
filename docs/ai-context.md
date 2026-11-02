@@ -28,6 +28,10 @@ The IR holds these items for each sheet:
 Each cell keeps its raw value, its display value, its formula, its hyperlink, and a merge flag.
 The IR never drops a value. The renderers decide what to omit.
 
+A merge stores its value in the top-left cell only. By default the other cells of the merge take that value,
+so each row and chunk reads alone. Set `mergeMode: "empty"` to leave them blank.
+AI output never contains the `[←M←]` and `[↑M↑]` tokens that Markdown prints in `marker` mode.
+
 The display value is the text that Excel shows. It follows the number format and the locale of the file,
 for example `13,568`, `25%`, `$ 1,234.50`, or `13/3/2026`. When the file does not show a locale,
 built-in date formats use ISO dates. `workbook.locale` and `workbook.dateSystem` tell which rules applied.

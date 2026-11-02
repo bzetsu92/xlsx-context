@@ -161,13 +161,13 @@ describe("compact AI context on fixtures", () => {
             const bytes = readFileSync(fixturePath);
             const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
             const workbook = await api.parseWorkbook(arrayBuffer, path.basename(fixturePath));
+            // Markdown writes no shapes, but compact keeps shape text. The sizes do not compare.
+            if (workbook.sheets.some((sheet) => sheet.shapes.length > 0)) continue;
             const files = api.convertWorkbookToMarkdownFiles(workbook, {
                 treatFirstRowAsHeader: true,
                 trimText: true,
                 removeEmptyRows: true,
                 removeEmptyColumns: true,
-                // Compact always renders assets, so compare fairly.
-                includeShapeDetails: true,
                 outputMode: "display",
                 formattingMode: "gfm",
                 tableDetectionMode: "balanced",
