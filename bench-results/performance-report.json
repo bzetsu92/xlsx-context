@@ -1,0 +1,36 @@
+{
+  "node": "v20.19.0",
+  "platform": "darwin",
+  "results": [
+    {
+      "step": "detectTableCandidates",
+      "rows": 20000,
+      "wallMs": 232,
+      "cpuMs": 411,
+      "heapMb": 24,
+      "peakRssMb": 221,
+      "rowsPerSecond": 86150,
+      "budget": {
+        "wallMs": 1500,
+        "cpuMs": 2000,
+        "heapMb": 150
+      },
+      "pass": true
+    },
+    {
+      "step": "buildWorkbookIR",
+      "rows": 20000,
+      "wallMs": 290,
+      "cpuMs": 351,
+      "heapMb": 60,
+      "peakRssMb": 340,
+      "rowsPerSecond": 69059,
+      "budget": {
+        "wallMs": 2000,
+        "cpuMs": 2500,
+        "heapMb": 300
+      },
+      "pass": true
+    }
+  ]
+}

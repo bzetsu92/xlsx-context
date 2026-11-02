@@ -10,6 +10,7 @@
 | [API reference](./api.md)               | Find every public function, option, and type.     |
 | [AI context](./ai-context.md)           | Understand the text formats, chunks, and budgets. |
 | [Command line](./cli.md)                | Convert a workbook from a terminal.               |
+| [MCP server](./mcp.md)                  | Expose the library as tools for a chat client.    |
 | [Architecture](./architecture.md)       | Learn the layers and the dependency rules.        |
 | [Development](./development.md)         | Build, test, and change the code.                 |
 
