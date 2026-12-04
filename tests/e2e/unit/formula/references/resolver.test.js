@@ -64,7 +64,64 @@ function createDeps(overrides = {}) {
     };
 }
 
+function formulaCell(address, formulaText) {
+    return {
+        address,
+        rawValue: formulaText,
+        outputValue: formulaText,
+        formulaText,
+        resolutionStatus: "fallback_formula",
+        resolutionSource: "formula_text",
+        valueType: "formula",
+        formulaType: "",
+        spillRef: "",
+    };
+}
+
+// Evaluates `=REF+1` through the resolver. Any other formula is unsupported.
+function plusOneEvaluator(formulaText, sheetName, resolveCellValue) {
+    const match = formulaText.match(/^=([A-Z]+\d+)\+1$/);
+    if (!match) return null;
+    return { value: String(Number(resolveCellValue(sheetName, match[1])) + 1), source: "ast_evaluator" };
+}
+
+function resolveCells(cells) {
+    const workbook = { sheets: [{ name: "Sheet1", tables: [], cells }], definedNames: [] };
+    formulaResolver.resolveSimpleFormulaReferences(
+        workbook,
+        createDeps({ tryResolveFormulaExpressionDetailed: plusOneEvaluator })
+    );
+    return Object.fromEntries(cells.map((cell) => [cell.address, [cell.outputValue, cell.resolutionStatus]]));
+}
+
 describe("xlsx-context formula resolver", () => {
+    it("keeps a formula unresolved when a cell it reads has no value", () => {
+        expect(resolveCells([formulaCell("A1", "=A2+1"), formulaCell("A2", "=FOO(5)")])).toEqual({
+            A1: ["=A2+1", "fallback_formula"],
+            A2: ["=FOO(5)", "fallback_formula"],
+        });
+    });
+
+    it("keeps a direct reference unresolved when its target has no value", () => {
+        expect(resolveCells([formulaCell("A1", "=A2"), formulaCell("A2", "=FOO(5)")])).toEqual({
+            A1: ["=A2", "fallback_formula"],
+            A2: ["=FOO(5)", "fallback_formula"],
+        });
+    });
+
+    it("keeps formulas in a cycle unresolved", () => {
+        expect(resolveCells([formulaCell("A1", "=A2+1"), formulaCell("A2", "=A1+1")])).toEqual({
+            A1: ["=A2+1", "fallback_formula"],
+            A2: ["=A1+1", "fallback_formula"],
+        });
+    });
+
+    it("resolves a chain that reads cells below it", () => {
+        const cells = [formulaCell("A1", "=A2+1"), formulaCell("A2", "=A3+1")];
+        cells.push({ ...formulaCell("A3", ""), formulaText: "", rawValue: "1", outputValue: "1", valueType: "n" });
+        expect(resolveCells(cells)).toMatchObject({ A1: ["3", "resolved"], A2: ["2", "resolved"] });
+    });
+
     it("resolves direct same-sheet references", () => {
         const api = formulaResolver;
         const workbook = {

@@ -99,6 +99,13 @@ function getResolvedFormulaCellValue(cell: ParsedCell): string {
     return outputValue || rawValue;
 }
 
+// Thrown when a formula reads a cell that has no value. The formula then keeps its text.
+const UNRESOLVED = "__FORMULA_UNRESOLVED__";
+
+function isUnresolvedError(error: unknown): boolean {
+    return error instanceof Error && error.message === UNRESOLVED;
+}
+
 function getUnresolvedFormulaCellValue(cell: ParsedCell): string {
     const rawValue = String(cell.rawValue || "");
     const outputValue = String(cell.outputValue || "");
@@ -135,6 +142,8 @@ function buildFormulaResolver(workbook: ParsedWorkbook, deps: ResolverDeps) {
     }
 
     const resolvingKeys = new Set<string>();
+    // Cells that failed in this pass. A retry would repeat the same deep walk, so it fails at once.
+    const failedKeys = new Set<string>();
     const definedNameMap = new Map<string, string>();
     for (const entry of workbook.definedNames) {
         const key = entry.localSheetName
@@ -158,8 +167,8 @@ function buildFormulaResolver(workbook: ParsedWorkbook, deps: ResolverDeps) {
         const cell = cellMaps.get(sheetName)?.get(address.toUpperCase()) || null;
         if (!cell) return "";
         const key = `${sheetName}!${address.toUpperCase()}`;
-        if (resolvingKeys.has(key)) {
-            return "";
+        if (resolvingKeys.has(key) || failedKeys.has(key)) {
+            throw new Error(UNRESOLVED);
         }
         if (cell.formulaText && (!cell.outputValue || cell.resolutionStatus !== "resolved")) {
             resolvingKeys.add(key);
@@ -178,9 +187,7 @@ function buildFormulaResolver(workbook: ParsedWorkbook, deps: ResolverDeps) {
                         deps.applyResolvedFormulaValue(cell, result.value, result.source || "reference_lookup");
                     }
                 } catch (error) {
-                    if (!(error instanceof Error) || error.message !== "__FORMULA_UNRESOLVED__") {
-                        throw error;
-                    }
+                    if (!isUnresolvedError(error)) throw error;
                 }
             } finally {
                 resolvingKeys.delete(key);
@@ -190,7 +197,13 @@ function buildFormulaResolver(workbook: ParsedWorkbook, deps: ResolverDeps) {
             if (cell.resolutionStatus === "resolved") {
                 return getResolvedFormulaCellValue(cell);
             }
-            return getUnresolvedFormulaCellValue(cell);
+            // Without a value, stop the dependent formula. An empty string would read as 0.
+            const value = getUnresolvedFormulaCellValue(cell);
+            if (value === "") {
+                failedKeys.add(key);
+                throw new Error(UNRESOLVED);
+            }
+            return value;
         }
         if (["s", "inlineStr", "str", "e", "b"].includes(cell.valueType)) {
             return String(cell.outputValue || cell.rawValue || "");
@@ -334,6 +347,8 @@ function buildFormulaResolver(workbook: ParsedWorkbook, deps: ResolverDeps) {
         resolveDefinedNameValue,
         resolveDefinedNameRange,
         resolveStructuredRange,
+        // A cell can fail only from stack depth. Cells resolved in this pass shorten its walk in the next.
+        startPass: () => failedKeys.clear(),
     };
 }
 
@@ -347,6 +362,7 @@ function resolveSimpleFormulaReferences(workbook: ParsedWorkbook, deps: Resolver
     );
     try {
         for (let pass = 0; pass < 8; pass += 1) {
+            resolver.startPass();
             let resolvedInPass = 0;
             for (const sheet of workbook.sheets) {
                 for (const cell of sheet.cells) {
@@ -355,9 +371,15 @@ function resolveSimpleFormulaReferences(workbook: ParsedWorkbook, deps: Resolver
                     if (cell.resolutionStatus === "resolved") continue;
                     const reference = deps.parseSimpleFormulaReference(cell.formulaText, sheet.name);
                     if (reference) {
-                        const targetValue = String(
-                            resolver.resolveCellValue(reference.sheetName, reference.address) || ""
-                        ).trim();
+                        let targetValue = "";
+                        try {
+                            targetValue = String(
+                                resolver.resolveCellValue(reference.sheetName, reference.address) || ""
+                            ).trim();
+                        } catch (error) {
+                            if (!isUnresolvedError(error)) throw error;
+                            continue;
+                        }
                         if (targetValue) {
                             deps.applyResolvedFormulaValue(cell, targetValue, "reference_lookup");
                             resolvedInPass += 1;
@@ -379,9 +401,7 @@ function resolveSimpleFormulaReferences(workbook: ParsedWorkbook, deps: Resolver
                         evaluated = result?.value ?? null;
                         evaluatedSource = result?.source ?? null;
                     } catch (error) {
-                        if (!(error instanceof Error) || error.message !== "__FORMULA_UNRESOLVED__") {
-                            throw error;
-                        }
+                        if (!isUnresolvedError(error)) throw error;
                     }
                     if (evaluated != null) {
                         deps.applyResolvedFormulaValue(cell, evaluated, evaluatedSource || "reference_lookup");
