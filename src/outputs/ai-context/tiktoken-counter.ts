@@ -5,10 +5,11 @@ type TiktokenModule = { getEncoding: (encoding: string) => { encode: (text: stri
 
 // Caches one loaded encoder per encoding. Building the rank table is the expensive part.
 const counters = new Map<string, Promise<TokenCounter>>();
+const TIKTOKEN_MODULE = "js-tiktoken";
 
 async function loadTiktoken(): Promise<TiktokenModule> {
     try {
-        return (await import("js-tiktoken")) as unknown as TiktokenModule;
+        return (await import(/* webpackIgnore: true */ /* @vite-ignore */ TIKTOKEN_MODULE)) as TiktokenModule;
     } catch (_error) {
         throw new Error(
             "createTiktokenCounter needs the optional peer dependency js-tiktoken. Run `npm install js-tiktoken`."
