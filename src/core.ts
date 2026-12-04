@@ -52,6 +52,7 @@ import { createFormulaEngine } from "./formula/evaluation/engine.js";
 import { createFormulaAstBridge } from "./formula/evaluation/ast-bridge.js";
 import type { FormulaEvaluationOptions } from "./formula/evaluation/evaluator.js";
 import { createFormulaReferenceUtils } from "./formula/references/reference-utils.js";
+import { tokenizeFormula } from "./formula/syntax/tokenizer.js";
 import { resolveSimpleFormulaReferences } from "./formula/references/resolver.js";
 import {
     findTopLevelOperatorIndex,
@@ -217,6 +218,7 @@ function createWorksheetParseDeps() {
         buildAssetDeps: buildDrawingAssetDeps,
         lettersToCol,
         colToLetters,
+        tokenizeFormula,
     };
 }
 

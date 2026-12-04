@@ -82,8 +82,13 @@ type WorksheetParserDependencies = {
         context?: { locale?: string | null; date1904?: boolean }
     ) => string | null;
     buildAssetDeps: () => ParseAssetDependencies;
+    /** Formula tokenizer. Shared formula translation uses it to find cell references. */
+    tokenizeFormula: (formulaText: string) => FormulaTokenLike[];
     parseShapes?: boolean;
 };
+
+/** The token fields that shared formula translation reads. */
+type FormulaTokenLike = { type: string; start: number; end: number };
 
 /**
  * Expands a range reference into single-cell addresses in row-major order.
@@ -600,6 +605,7 @@ function translateSharedFormula(
         parseCellAddress: (address: string) => { row: number; col: number };
         lettersToCol: (letters: string) => number;
         colToLetters: (col: number) => string;
+        tokenizeFormula: WorksheetParserDependencies["tokenizeFormula"];
     }
 ): string {
     const basePos = deps.parseCellAddress(baseAddress);
@@ -610,6 +616,36 @@ function translateSharedFormula(
     const rowOffset = targetPos.row - basePos.row;
     const colOffset = targetPos.col - basePos.col;
     const normalized = String(baseFormulaText || "").replace(/^=/, "");
+    let tokens: FormulaTokenLike[];
+    try {
+        tokens = deps.tokenizeFormula(normalized);
+    } catch (_error) {
+        return translateSharedFormulaByPattern(normalized, rowOffset, colOffset, deps);
+    }
+    // Shift cell tokens only. Skip function names such as LOG10, sheet names such as Q1!, and text in [].
+    let translated = "";
+    let cursor = 0;
+    let bracketDepth = 0;
+    tokens.forEach((token, index) => {
+        if (token.type === "lbracket") bracketDepth += 1;
+        if (token.type === "rbracket") bracketDepth = Math.max(0, bracketDepth - 1);
+        const nextType = tokens[index + 1]?.type;
+        if (token.type !== "cell" || bracketDepth > 0 || nextType === "lparen" || nextType === "bang") return;
+        translated += normalized.slice(cursor, token.start);
+        translated += shiftReferenceAddress(normalized.slice(token.start, token.end), rowOffset, colOffset, deps);
+        cursor = token.end;
+    });
+    translated += normalized.slice(cursor);
+    return `=${translated}`;
+}
+
+/** Previous regex path. Runs only when the tokenizer rejects the formula. */
+function translateSharedFormulaByPattern(
+    normalized: string,
+    rowOffset: number,
+    colOffset: number,
+    deps: { lettersToCol: (letters: string) => number; colToLetters: (col: number) => string }
+): string {
     const translated = normalized.replace(
         /(?:'((?:[^']|'')+)'|([A-Za-z0-9_ ]+))!(\$?[A-Z]+\$?\d+)|(\$?[A-Z]+\$?\d+)/g,
         (full, quotedSheet, plainSheet, qualifiedAddress, localAddress) => {

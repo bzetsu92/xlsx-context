@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as worksheetParser from "../../../../../src/extraction/workbook/worksheet-parser.ts";
+import { tokenizeFormula } from "../../../../../src/formula/syntax/tokenizer.ts";
 
 function createDeps() {
     return {
@@ -95,6 +96,7 @@ function createDeps() {
             }
             return result;
         },
+        tokenizeFormula,
     };
 }
 
@@ -195,6 +197,18 @@ describe("xlsx-context worksheet parser", () => {
         const translated = api.translateSharedFormula("=A1+$B$1", "C1", "C3", deps);
 
         expect(translated).toBe("=A3+$B$1");
+    });
+
+    it("shifts only cell references in shared formulas", () => {
+        const deps = createDeps();
+        const translate = (formula) => worksheetParser.translateSharedFormula(formula, "C1", "C2", deps);
+
+        expect(translate("=LOG10(A1)")).toBe("=LOG10(A2)");
+        expect(translate('=IF(B1="A1","x",A1)')).toBe('=IF(B2="A1","x",A2)');
+        expect(translate("=SUM($A$1:A1)")).toBe("=SUM($A$1:A2)");
+        expect(translate("='Q1 Data'!B2*2")).toBe("='Q1 Data'!B3*2");
+        expect(translate("=Q1!B2")).toBe("=Q1!B3");
+        expect(translate("=SUM(Sales[Q1])")).toBe("=SUM(Sales[Q1])");
     });
 
     it("parses worksheet cells, merges, and shared formulas", () => {
